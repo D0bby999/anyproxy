@@ -218,18 +218,20 @@ func TestCheckLeakReportsUnprotectedWhenProxyUnreachable(t *testing.T) {
 	if rep.Overall != "unprotected" {
 		t.Fatalf("expected overall=unprotected when proxy unreachable, got %+v", rep)
 	}
-	var sawUDP, sawEngine, sawProxy bool
+	var sawUDP, sawEngine, sawProxy, sawUnverifiedDNS bool
 	for _, it := range rep.Items {
 		switch it.ID {
 		case "engine":
 			sawEngine = it.Status == "ok"
 		case "proxy_ip":
 			sawProxy = it.Status == "fail"
+		case "dns":
+			sawUnverifiedDNS = it.Status == "warn"
 		case "udp":
 			sawUDP = it.Status == "ok"
 		}
 	}
-	if !sawEngine || !sawProxy || !sawUDP {
+	if !sawEngine || !sawProxy || !sawUDP || !sawUnverifiedDNS {
 		t.Fatalf("unexpected leak check items: %+v", rep.Items)
 	}
 }

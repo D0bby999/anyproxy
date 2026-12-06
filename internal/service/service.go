@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 
@@ -54,6 +55,12 @@ type Service struct {
 	inbound    *inbound.Server
 	inboundErr error
 	onEvent    func(topic string, payload any)
+
+	lifecycleMu     sync.Mutex
+	needsDriverStop bool // only this instance may undo its own start, except during explicit crash recovery
+
+	applyMu      sync.Mutex // serialize reads and pushes so an older profile cannot land after a newer one
+	applyPending atomic.Bool
 
 	healthMu     sync.Mutex
 	health       ProxyHealthStatus
@@ -126,30 +133,34 @@ const settingSysProxyOn = "sysproxy_on"
 
 // Close stops the OS interception driver and closes the store.
 func (s *Service) Close() error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	s.stopHealthWatchdog()
-	_ = s.drv.Stop()
-	if s.store != nil {
-		_ = s.store.SetSetting(settingSysProxyOn, "0")
-	}
+	err := s.stopOwnedDriver()
 	if s.inbound != nil {
-		_ = s.inbound.Stop()
+		err = errors.Join(err, s.inbound.Stop())
 	}
 	if s.store != nil {
-		return s.store.Close()
+		err = errors.Join(err, s.store.Close())
 	}
-	return nil
+	return err
 }
 
 // RecoverSystemProxy turns off a system proxy left on by a previous crash.
 func (s *Service) RecoverSystemProxy() {
-	if s.store == nil {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.store == nil || s.inboundErr != nil || s.needsDriverStop {
 		return
 	}
 	if v, _ := s.store.GetSetting(settingSysProxyOn); v != "1" {
 		return
 	}
-	_ = s.drv.Stop()
-	_ = s.store.SetSetting(settingSysProxyOn, "0")
+	s.needsDriverStop = true
+	if err := s.stopOwnedDriver(); err != nil {
+		s.logs.LogActivity("ERROR", "System proxy recovery failed: "+err.Error())
+		return
+	}
 	if s.logs != nil {
 		s.logs.LogActivity("WARN", "Turned off a system proxy left on by a previous session")
 	}
@@ -812,19 +823,22 @@ func (s *Service) ExportRulesJSON(ruleIDs []string) ([]byte, error) {
 
 // StartEngine activates the OS interception driver and syncs the active profile.
 func (s *Service) StartEngine(ctx context.Context) (driver.EngineStatus, error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	if s.inboundErr != nil {
 		return s.Status(), s.inboundErr
 	}
 	if err := s.syncActiveProfileToDriver(); err != nil {
-		return s.drv.Status(), err
+		return s.Status(), err
 	}
+	s.needsDriverStop = true // even a failed start can require partial setup to be undone
 	if err := s.drv.Start(ctx); err != nil {
-		return s.drv.Status(), err
+		return s.Status(), err
 	}
 	if s.store != nil {
 		_ = s.store.SetSetting(settingSysProxyOn, "1")
 	}
-	st := s.drv.Status()
+	st := s.Status()
 	s.emit("engine:status", st)
 	s.startHealthWatchdog()
 	return st, nil
@@ -832,20 +846,40 @@ func (s *Service) StartEngine(ctx context.Context) (driver.EngineStatus, error) 
 
 // StopEngine stops interception and wipes in-memory proxy credentials in the driver.
 func (s *Service) StopEngine() (driver.EngineStatus, error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	s.stopHealthWatchdog()
-	err := s.drv.Stop()
-	if s.store != nil {
-		_ = s.store.SetSetting(settingSysProxyOn, "0")
-	}
-	st := s.drv.Status()
+	err := s.stopOwnedDriver()
+	st := s.Status()
 	s.emit("engine:status", st)
 	return st, err
 }
 
+// stopOwnedDriver is called with lifecycleMu held. Read-only CLI processes
+// must not turn off OS proxy settings or overwrite another process's state file.
+func (s *Service) stopOwnedDriver() error {
+	if !s.needsDriverStop {
+		return nil
+	}
+	if err := s.drv.Stop(); err != nil {
+		return err
+	}
+	s.needsDriverStop = false
+	if s.store != nil {
+		return s.store.SetSetting(settingSysProxyOn, "0")
+	}
+	return nil
+}
+
 // SetEngineEnabled toggles the master pause/resume switch.
 func (s *Service) SetEngineEnabled(enabled bool) (driver.EngineStatus, error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if !s.needsDriverStop {
+		return s.Status(), errors.New("start the engine before pausing or resuming it")
+	}
 	err := s.drv.SetEnabled(enabled)
-	st := s.drv.Status()
+	st := s.Status()
 	s.emit("engine:status", st)
 	return st, err
 }
@@ -853,6 +887,7 @@ func (s *Service) SetEngineEnabled(enabled bool) (driver.EngineStatus, error) {
 // Status returns the current OS driver status.
 func (s *Service) Status() driver.EngineStatus {
 	st := s.drv.Status()
+	st.ProfileApplyPending = s.applyPending.Load()
 	if s.inboundErr != nil {
 		st.State = driver.StateError
 		st.Message = s.inboundErr.Error()
@@ -928,7 +963,25 @@ func (s *Service) ClearActivityLogs() {
 	s.logs.ClearActivityLogs()
 }
 
+// RetryProfileSync reapplies the current saved configuration without rewriting it.
+func (s *Service) RetryProfileSync() (driver.EngineStatus, error) {
+	err := s.syncActiveProfileToDriver()
+	return s.Status(), err
+}
+
 func (s *Service) syncActiveProfileToDriver() error {
+	s.applyMu.Lock()
+	err := s.applyActiveProfile()
+	pending := err != nil
+	wasPending := s.applyPending.Swap(pending)
+	s.applyMu.Unlock()
+	if pending != wasPending {
+		s.emit("engine:status", s.Status())
+	}
+	return err
+}
+
+func (s *Service) applyActiveProfile() error {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
 		return err

@@ -226,7 +226,9 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 	}
 
 	// 1. Engine & Fail-Closed Guard
-	if st.State == driver.StateRunning && st.Enabled {
+	if st.ProfileApplyPending {
+		rep.Items = append(rep.Items, LeakCheckItem{ID: "engine", Name: "Engine & Fail-Closed Guard", Status: "fail", Detail: "The saved routing configuration has not been fully applied."})
+	} else if st.State == driver.StateRunning && st.Enabled {
 		rep.Items = append(rep.Items, LeakCheckItem{
 			ID:     "engine",
 			Name:   "Engine & Fail-Closed Guard",
@@ -356,8 +358,8 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 			rep.Items = append(rep.Items, LeakCheckItem{
 				ID:     "dns",
 				Name:   "DNS Leak Protection",
-				Status: "ok",
-				Detail: "DNS via Proxy and Remote Domain Resolution are both enabled.",
+				Status: "warn",
+				Detail: "Remote DNS resolution is configured. The resolver path has not been verified; local DNS may still see hostnames.",
 			})
 		} else {
 			var missing []string

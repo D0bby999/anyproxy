@@ -110,6 +110,10 @@ func buildTraySnapshot(st driver.EngineStatus, listenAddr string, prof *pbprofil
 	if st.State == driver.StateRunning {
 		base.Tooltip = "AnyProxy — Running (" + addr + ")"
 	}
+	if st.ProfileApplyPending {
+		base.StatusLabel += " · Saved changes not applied"
+		base.Tooltip += " · Open AnyProxy to retry"
+	}
 
 	snap := traySnapshot{
 		Active:          base.Active,

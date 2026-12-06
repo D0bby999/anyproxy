@@ -153,8 +153,12 @@ func Run(ctx context.Context, svc *service.Service, args []string, in io.Reader,
 	}
 	if opts.ShowStatus {
 		st := svc.Status()
-		_, _ = fmt.Fprintf(out, "backend=%s state=%s enabled=%t dns=%t rules=%d message=%s\n",
-			st.Backend, st.State, st.Enabled, st.DNSProxyActive, st.ActiveRules, st.Message)
+		dns := "unknown"
+		if st.DNSProxyActive != nil {
+			dns = strconv.FormatBool(*st.DNSProxyActive)
+		}
+		_, _ = fmt.Fprintf(out, "backend=%s state=%s enabled=%t dns=%s rules=%d profile_pending=%t message=%s\n",
+			st.Backend, st.State, st.Enabled, dns, st.ActiveRules, st.ProfileApplyPending, st.Message)
 		return nil
 	}
 	if opts.ListProfiles {

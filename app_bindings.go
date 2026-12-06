@@ -277,6 +277,14 @@ func (a *App) SetEngineEnabled(enabled bool) (driver.EngineStatus, error) {
 	return a.svc.SetEngineEnabled(enabled)
 }
 
+// RetryProfileSync pushes the saved profile again without creating another rule.
+func (a *App) RetryProfileSync() (driver.EngineStatus, error) {
+	if err := a.ready(); err != nil {
+		return driver.EngineStatus{}, err
+	}
+	return a.svc.RetryProfileSync()
+}
+
 // Status returns the current OS driver status.
 func (a *App) Status() driver.EngineStatus {
 	if err := a.ready(); err != nil {

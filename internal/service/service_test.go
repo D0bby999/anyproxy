@@ -176,13 +176,37 @@ func (d *stopCountingDriver) Stop() error {
 	return d.MockDriver.Stop()
 }
 
+func TestIdleSessionDoesNotStopAnotherSessionsProxy(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := NewWithAddr(st, nil, driver.NewMockDriver("owner", nil, nil, nil), "127.0.0.1:0")
+	t.Cleanup(func() { _ = owner.Close() })
+	if _, err := owner.StartEngine(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	observer := &stopCountingDriver{MockDriver: driver.NewMockDriver("observer", nil, nil, nil)}
+	svc := NewWithAddr(st, nil, observer, owner.InboundAddr())
+	svc.RecoverSystemProxy()
+	if _, err := svc.StopEngine(); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if marker, _ := st.GetSetting(settingSysProxyOn); marker != "1" || observer.stops != 0 {
+		t.Fatalf("idle process changed another session: marker=%q stop calls=%d", marker, observer.stops)
+	}
+}
+
 func TestRecoverSystemProxyStopsDriverOnce(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	drv := &stopCountingDriver{MockDriver: driver.NewMockDriver("test", nil, nil, nil)}
-	svc := New(st, nil, drv)
+	svc := NewWithAddr(st, nil, drv, "127.0.0.1:0")
 	t.Cleanup(func() { _ = svc.Close() })
 
 	if err := st.SetSetting(settingSysProxyOn, "1"); err != nil {
@@ -435,12 +459,41 @@ type recordingDriver struct {
 	*driver.MockDriver
 	lastRules []pbprofile.ProxyRule
 	lastOpts  driver.RuntimeOptions
+	syncErr   error
 }
 
 func (d *recordingDriver) SyncProfile(proxies []pbprofile.ProxyConfig, ruleList []pbprofile.ProxyRule, opts driver.RuntimeOptions) error {
+	if d.syncErr != nil {
+		return d.syncErr
+	}
 	d.lastRules = append([]pbprofile.ProxyRule(nil), ruleList...)
 	d.lastOpts = opts
 	return d.MockDriver.SyncProfile(proxies, ruleList, opts)
+}
+
+func TestSavedRulePendingUntilDriverAcceptsRetry(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drv := &recordingDriver{MockDriver: driver.NewMockDriver("test", nil, nil, nil)}
+	svc := NewWithAddr(st, nil, drv, "127.0.0.1:0")
+	t.Cleanup(func() { _ = svc.Close() })
+	drv.syncErr = errors.New("driver rejected rules")
+	saved, err := svc.SaveRule(pbprofile.ProxyRule{Name: "Block", ProcessNames: "*", TargetHosts: "example.invalid", TargetPorts: "*", Protocol: pbprofile.ProtoBoth, Action: pbprofile.ActionBlock, Enabled: true})
+	if err != nil || len(saved.Rules) != 1 || !svc.Status().ProfileApplyPending || len(drv.lastRules) != 0 {
+		t.Fatalf("save: rules=%d status=%+v err=%v", len(saved.Rules), svc.Status(), err)
+	}
+	if st, err := svc.RetryProfileSync(); !errors.Is(err, drv.syncErr) || !st.ProfileApplyPending {
+		t.Fatalf("failed retry: %+v %v", st, err)
+	}
+	if st, err := svc.StartEngine(context.Background()); !errors.Is(err, drv.syncErr) || !st.ProfileApplyPending {
+		t.Fatalf("failed start: %+v %v", st, err)
+	}
+	drv.syncErr = nil
+	if st, err := svc.RetryProfileSync(); err != nil || st.ProfileApplyPending || len(drv.lastRules) != 1 || drv.lastRules[0].ID != saved.Rules[0].ID {
+		t.Fatalf("retry: status=%+v applied=%+v err=%v", st, drv.lastRules, err)
+	}
 }
 
 // When Default Route is Direct (""), the driver and inbound proxy must receive
