@@ -29,7 +29,7 @@ build:
 # networkextension + system-extension entitlements:
 #   make build-ne APP_PROVISION_PROFILE=~/secrets/app.provisionprofile \
 #                 EXT_PROVISION_PROFILE=~/secrets/ext.provisionprofile
-# then: ./scripts/ne-smoke.sh (or: make smoke-ne)
+# then on a test Mac with a curl rule: ANYPROXY_EXPECTED_EXIT_IP=<fixed-proxy-IP> make smoke-ne
 build-ne:
 	@test -n "$(APP_PROVISION_PROFILE)" || (echo "error: APP_PROVISION_PROFILE is not set (app .provisionprofile)" >&2; exit 1)
 	@test -n "$(EXT_PROVISION_PROFILE)" || (echo "error: EXT_PROVISION_PROFILE is not set (extension .provisionprofile)" >&2; exit 1)
@@ -37,7 +37,7 @@ build-ne:
 	APP_PROVISION_PROFILE="$(APP_PROVISION_PROFILE)" EXT_PROVISION_PROFILE="$(EXT_PROVISION_PROFILE)" \
 		SIGN_ID="$(SIGN_ID)" ./macos/build-extension.sh $(APP) $(ARCH)
 	codesign --verify --deep --strict $(APP)
-	@echo "Built $(APP) with the Network Extension. Verify it with: make smoke-ne"
+	@echo "Built $(APP) with the Network Extension. Verify on a test Mac with the expected proxy exit IP: ANYPROXY_EXPECTED_EXIT_IP=<ip> make smoke-ne"
 
 smoke-ne:
 	./scripts/ne-smoke.sh $(APP)

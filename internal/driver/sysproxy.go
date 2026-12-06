@@ -4,9 +4,11 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,12 +87,14 @@ func (m *SysProxyManager) Disable() error {
 }
 
 func (m *SysProxyManager) enableDarwin() error {
+	if m.touchedServices == nil {
+		m.touchedServices = []string{} // distinguish this session from crash recovery
+	}
 	services, err := m.listDarwinServices()
 	if err != nil {
 		return err
 	}
 	portStr := strconv.Itoa(m.port)
-	var applied []string
 	var lastErr error
 
 	for _, svc := range services {
@@ -103,35 +107,35 @@ func (m *SysProxyManager) enableDarwin() error {
 			{"-setsecurewebproxystate", svc, "on"},
 			{"-setproxybypassdomains", svc, "127.0.0.1", "localhost", "*.local"},
 		}
-		ok := true
-		for _, args := range cmds {
+		for i, args := range cmds {
 			if out, err := m.run("networksetup", args...); err != nil {
 				lastErr = fmt.Errorf("networksetup %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-				ok = false
 				break
 			}
-		}
-		if ok {
-			applied = append(applied, svc)
+			if i == 0 && !slices.Contains(m.touchedServices, svc) {
+				m.touchedServices = append(m.touchedServices, svc)
+			}
 		}
 	}
 
-	if len(applied) == 0 {
-		if lastErr != nil {
-			return lastErr
-		}
+	if lastErr != nil {
+		return errors.Join(lastErr, m.disableDarwin())
+	}
+	if len(services) == 0 {
 		return fmt.Errorf("no active macOS network services found")
 	}
-	m.touchedServices = applied
 	return nil
 }
 
 func (m *SysProxyManager) disableDarwin() error {
 	services := m.touchedServices
-	if len(services) == 0 {
-		services, _ = m.listDarwinServices()
+	if services == nil {
+		var err error
+		services, err = m.listDarwinServices()
+		if err != nil {
+			return err
+		}
 	}
-	m.touchedServices = nil
 
 	var firstErr error
 	for _, svc := range services {
@@ -140,6 +144,9 @@ func (m *SysProxyManager) disableDarwin() error {
 				firstErr = fmt.Errorf("networksetup %s %s off: %w (%s)", flag, svc, err, strings.TrimSpace(string(out)))
 			}
 		}
+	}
+	if firstErr == nil {
+		m.touchedServices = []string{}
 	}
 	return firstErr
 }
@@ -211,7 +218,10 @@ func (d *SysProxyDriver) Start(ctx context.Context) error {
 }
 
 func (d *SysProxyDriver) Stop() error {
-	_ = d.sysProxy.Disable()
+	if err := d.sysProxy.Disable(); err != nil {
+		d.SetMessage(err.Error())
+		return err
+	}
 	d.SetMessage(fmt.Sprintf("System proxy stopped (%s:%d)", d.sysProxy.host, d.sysProxy.port))
 	return d.MockDriver.Stop()
 }
@@ -224,7 +234,10 @@ func (d *SysProxyDriver) SetEnabled(enabled bool) error {
 		}
 		d.SetMessage(fmt.Sprintf("System proxy active (%s:%d)", d.sysProxy.host, d.sysProxy.port))
 	} else {
-		_ = d.sysProxy.Disable()
+		if err := d.sysProxy.Disable(); err != nil {
+			d.SetMessage(err.Error())
+			return err
+		}
 		d.SetMessage("System proxy paused")
 	}
 	return d.MockDriver.SetEnabled(enabled)

@@ -118,8 +118,8 @@ func TestPollTunnelHealthReportsDisconnect(t *testing.T) {
 	if st.Enabled {
 		t.Fatal("enabled = true, want false after the extension went away")
 	}
-	if st.DNSProxyActive {
-		t.Fatal("DNSProxyActive = true, want false when the tunnel is down")
+	if st.DNSProxyActive != nil {
+		t.Fatal("tunnel status cannot establish DNS provider status")
 	}
 }
 
@@ -137,8 +137,8 @@ func TestPollTunnelHealthClearsErrorWhenConnected(t *testing.T) {
 	if st.State != StateRunning {
 		t.Fatalf("state = %v, want StateRunning", st.State)
 	}
-	if !st.DNSProxyActive {
-		t.Fatal("DNSProxyActive = false, want true while connected")
+	if st.DNSProxyActive != nil {
+		t.Fatal("a connected transparent proxy does not prove the DNS provider is active")
 	}
 }
 

@@ -183,6 +183,30 @@ static NETransparentProxyManager *configure_and_save_manager(NETransparentProxyM
     return manager;
 }
 
+static BOOL disable_dns_proxy(double timeoutSec, NSError **outErr) {
+    NEDNSProxyManager *dns = [NEDNSProxyManager sharedManager];
+    dispatch_semaphore_t dnsSema = dispatch_semaphore_create(0);
+    __block BOOL dnsDisabled = NO;
+    __block NSError *dnsErr = nil;
+    [dns loadFromPreferencesWithCompletionHandler:^(NSError *loadErr) {
+        if (!loadErr && dns.enabled) {
+            dns.enabled = NO;
+            [dns saveToPreferencesWithCompletionHandler:^(NSError *saveErr) {
+                dnsDisabled = saveErr == nil;
+                dnsErr = saveErr;
+                dispatch_semaphore_signal(dnsSema);
+            }];
+        } else {
+            dnsDisabled = loadErr == nil;
+            dnsErr = loadErr;
+            dispatch_semaphore_signal(dnsSema);
+        }
+    }];
+    BOOL finished = wait_sema(dnsSema, timeoutSec);
+    if (outErr) *outErr = dnsErr;
+    return finished && dnsDisabled;
+}
+
 int anyproxy_ne_start(const char *extBundleID, const char *localizedName, char *errBuf, int errLen) {
     @autoreleasepool {
         NSString *extID = [NSString stringWithUTF8String:extBundleID ?: "dev.anyproxy.app.extension"];
@@ -207,6 +231,8 @@ int anyproxy_ne_start(const char *extBundleID, const char *localizedName, char *
         // Configure NEDNSProxyManager before starting the tunnel so DNS resolutions are captured immediately.
         NEDNSProxyManager *dns = [NEDNSProxyManager sharedManager];
         dispatch_semaphore_t dnsSema = dispatch_semaphore_create(0);
+        __block BOOL dnsSaved = NO;
+        __block NSError *dnsErr = nil;
         [dns loadFromPreferencesWithCompletionHandler:^(NSError *error) {
             if (!error) {
                 NEDNSProxyProviderProtocol *dnsProto = [[NEDNSProxyProviderProtocol alloc] init];
@@ -215,22 +241,33 @@ int anyproxy_ne_start(const char *extBundleID, const char *localizedName, char *
                 dns.localizedDescription = [NSString stringWithFormat:@"%@ DNS", desc];
                 dns.enabled = YES;
                 [dns saveToPreferencesWithCompletionHandler:^(NSError *saveDnsErr) {
+                    dnsSaved = saveDnsErr == nil;
+                    dnsErr = saveDnsErr;
                     dispatch_semaphore_signal(dnsSema);
                 }];
             } else {
+                dnsErr = error;
                 dispatch_semaphore_signal(dnsSema);
             }
         }];
-        wait_sema(dnsSema, 5.0);
+        if (!wait_sema(dnsSema, 5.0) || !dnsSaved) {
+            NSString *msg = dnsErr
+                ? [NSString stringWithFormat:@"DNS proxy configuration failed: %@", dnsErr.localizedDescription]
+                : @"DNS proxy configuration was not confirmed. Check Network Extension permissions before retrying.";
+            write_cstr(errBuf, errLen, msg);
+            return -1;
+        }
 
         NSError *err = nil;
         NETransparentProxyManager *manager = load_proxy_manager(&err);
         if (err) {
+            disable_dns_proxy(2.0, nil);
             write_cstr(errBuf, errLen, err.localizedDescription);
             return -1;
         }
         manager = configure_and_save_manager(manager, extID, desc, &err);
         if (!manager || err) {
+            disable_dns_proxy(2.0, nil);
             write_cstr(errBuf, errLen, err ? err.localizedDescription : @"Failed to configure transparent proxy manager");
             return -1;
         }
@@ -264,6 +301,7 @@ int anyproxy_ne_start(const char *extBundleID, const char *localizedName, char *
                 }
             }
             if (!started) {
+                disable_dns_proxy(2.0, nil);
                 write_cstr(errBuf, errLen, startErr ? startErr.localizedDescription : (repairErr ? repairErr.localizedDescription : @"Failed to start transparent proxy tunnel"));
                 return -1;
             }
@@ -274,6 +312,8 @@ int anyproxy_ne_start(const char *extBundleID, const char *localizedName, char *
         // to race an extension that had not started yet.
         NETunnelProviderSession *session = (NETunnelProviderSession *)manager.connection;
         if (!wait_tunnel_status(session, YES, 15.0)) {
+            [manager.connection stopVPNTunnel];
+            disable_dns_proxy(2.0, nil);
             write_cstr(errBuf, errLen, @"Timed out waiting for the Network Extension to connect");
             return -1;
         }
@@ -303,19 +343,14 @@ int anyproxy_ne_stop(char *errBuf, int errLen) {
                 }
             }
         }
-        NEDNSProxyManager *dns = [NEDNSProxyManager sharedManager];
-        dispatch_semaphore_t dnsSema = dispatch_semaphore_create(0);
-        [dns loadFromPreferencesWithCompletionHandler:^(NSError *loadErr) {
-            if (!loadErr && dns.enabled) {
-                dns.enabled = NO;
-                [dns saveToPreferencesWithCompletionHandler:^(NSError *saveErr) {
-                    dispatch_semaphore_signal(dnsSema);
-                }];
-            } else {
-                dispatch_semaphore_signal(dnsSema);
-            }
-        }];
-        wait_sema(dnsSema, 2.0);
+        NSError *dnsErr = nil;
+        if (!disable_dns_proxy(2.0, &dnsErr)) {
+            NSString *msg = dnsErr
+                ? [NSString stringWithFormat:@"Could not confirm that the DNS proxy was disabled: %@", dnsErr.localizedDescription]
+                : @"Could not confirm that the DNS proxy was disabled.";
+            write_cstr(errBuf, errLen, msg);
+            return -1;
+        }
         if (timedOut) {
             write_cstr(errBuf, errLen, @"Timed out waiting for the Network Extension to stop");
             return -1;

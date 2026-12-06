@@ -6,11 +6,12 @@
 #
 # It checks, in order:
 #   1. the app really selected backend=macos-ne (not the macos-sysproxy fallback)
-#   2. traffic through 127.0.0.1:10800 exits with a different ip than direct
+#   2. curl WITHOUT an explicit proxy exits at the expected upstream IP
 #   3. that stays true after quick stop/start cycles, which is where v1.0.9
 #      came back with an empty config and silently proxied nothing
 #
-# Usage: ./scripts/ne-smoke.sh [path/to/AnyProxy.app]
+# On a clean test Mac, configure a rule for curl using the HTTPS proxy under test.
+# Usage: ANYPROXY_EXPECTED_EXIT_IP=<fixed upstream IP> ./scripts/ne-smoke.sh [path/to/AnyProxy.app]
 # Requires an already-built entitled app: make build-ne APP_PROVISION_PROFILE=... EXT_PROVISION_PROFILE=...
 set -uo pipefail
 
@@ -25,30 +26,32 @@ info() { printf '  %s\n' "$*"; }
 
 [[ -x "$BIN" ]] || fail "no executable at $BIN (build it with: make build-ne)"
 
-direct=$(curl -fsS --max-time 10 "$IP_URL") || fail "could not read the direct exit ip"
+: "${ANYPROXY_EXPECTED_EXIT_IP:?set the fixed upstream exit IP for the test profile}"
+read_exit_ip() { curl -q --noproxy '*' -fsS --max-time 15 "$IP_URL"; }
+direct=$(read_exit_ip) || fail "could not read the direct exit ip"
+[[ "$direct" != "$ANYPROXY_EXPECTED_EXIT_IP" ]] || fail "baseline already uses the expected proxy exit"
 info "direct exit ip: $direct"
 
 engine_pid=""
+engine_log=$(mktemp) || fail "cannot create private readiness log"
 cleanup() {
   if [[ -n "$engine_pid" ]] && kill -0 "$engine_pid" 2>/dev/null; then
     kill -TERM "$engine_pid" 2>/dev/null || true
     wait "$engine_pid" 2>/dev/null || true
   fi
+  rm -f "$engine_log"
 }
 trap cleanup EXIT
 
-wait_for_port() {
-  for _ in $(seq 1 60); do
-    if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then return 0; fi
+start_engine() {
+  ANYPROXY_DRIVER=ne "$BIN" --verbose 1 >"$engine_log" 2>&1 &
+  engine_pid=$!
+  for _ in $(seq 1 240); do
+    kill -0 "$engine_pid" 2>/dev/null || fail "engine exited before becoming ready"
+    grep -q '^AnyProxy active with profile' "$engine_log" && return
     sleep 0.25
   done
-  return 1
-}
-
-start_engine() {
-  ANYPROXY_DRIVER=ne "$BIN" --verbose 0 &
-  engine_pid=$!
-  wait_for_port || fail "inbound proxy never listened on 127.0.0.1:$PORT"
+  fail "engine did not finish starting; check Network Extension approval"
 }
 
 stop_engine() {
@@ -64,20 +67,17 @@ stop_engine() {
 
 check_round() {
   local label="$1" got
-  got=$(curl -fsS --max-time 15 -x "socks5h://127.0.0.1:$PORT" "$IP_URL") \
-    || fail "$label: request through the proxy failed"
+  got=$(read_exit_ip) || fail "$label: intercepted curl failed"
   info "$label: exit ip $got"
-  [[ "$got" != "$direct" ]] \
-    || fail "$label: exit ip is still the direct ip ($direct), the proxy is not applied"
+  [[ "$got" == "$ANYPROXY_EXPECTED_EXIT_IP" ]] \
+    || fail "$label: expected $ANYPROXY_EXPECTED_EXIT_IP, got $got"
 }
 
 if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then
   fail "something is already listening on 127.0.0.1:$PORT - quit the running AnyProxy (and its tunnel) first"
 fi
 
-info "starting the engine with ANYPROXY_DRIVER=ne"
-start_engine
-
+# --status opens a separate service. Never run it beside the engine under test.
 status=$(ANYPROXY_DRIVER=ne "$BIN" --status) || fail "--status failed"
 info "status: $status"
 case "$status" in
@@ -85,6 +85,8 @@ case "$status" in
   *) fail "backend is not macos-ne ($status) - this run is NOT exercising the Network Extension" ;;
 esac
 
+info "starting the engine with ANYPROXY_DRIVER=ne"
+start_engine
 check_round "first start"
 
 for round in $(seq 1 "$ROUNDS"); do

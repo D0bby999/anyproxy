@@ -117,10 +117,10 @@ func (d *MockDriver) Status() EngineStatus {
 
 	return EngineStatus{
 		State:              st,
-		Enabled:            d.enabled,
+		Enabled:            d.started && d.enabled,
 		Backend:            d.backend,
 		ExtensionInstalled: false,
-		DNSProxyActive:     false,
+		DNSProxyActive:     new(false),
 		ActiveProxies:      len(d.proxies),
 		ActiveRules:        activeRules,
 		ActiveFlows:        activeFlows,

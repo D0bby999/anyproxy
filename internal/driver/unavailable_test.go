@@ -4,6 +4,7 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -61,6 +62,45 @@ func TestSysProxyDriverTogglesOSSystemProxy(t *testing.T) {
 	}
 	if !strings.Contains(joined, "networksetup -setsocksfirewallproxystate Wi-Fi off") {
 		t.Fatalf("expected SOCKS proxy teardown on Wi-Fi, got:\n%s", joined)
+	}
+}
+
+func TestPartialSystemProxySetupRetriesOnlyTouchedService(t *testing.T) {
+	failure := errors.New("networksetup failed")
+	failCleanup := true
+	var disabled []string
+	mgr := &SysProxyManager{goos: "darwin", host: "127.0.0.1", port: 10800, run: func(_ string, args ...string) ([]byte, error) {
+		if args[0] == "-listallnetworkservices" {
+			return []byte("Wi-Fi\nEthernet\n"), nil
+		}
+		if args[len(args)-1] == "off" {
+			disabled = append(disabled, args[1])
+			if failCleanup {
+				return nil, failure
+			}
+		} else if args[1] == "Ethernet" || args[0] == "-setwebproxy" {
+			return nil, failure
+		}
+		return nil, nil
+	}}
+	drv := NewSysProxyDriver("test", mgr, nil, nil, nil)
+	if err := drv.Start(context.Background()); err == nil {
+		t.Fatal("partial setup reported success")
+	}
+	if err := drv.Stop(); err == nil {
+		t.Fatal("failed cleanup reported success")
+	}
+	failCleanup = false
+	disabled = nil
+	if err := drv.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if len(disabled) != 3 || strings.Join(disabled, ",") != "Wi-Fi,Wi-Fi,Wi-Fi" {
+		t.Fatalf("cleanup targeted %v", disabled)
+	}
+	disabled = nil
+	if err := drv.Stop(); err != nil || len(disabled) != 0 {
+		t.Fatalf("repeat stop changed network: %v, %v", disabled, err)
 	}
 }
 

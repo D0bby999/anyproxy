@@ -263,7 +263,7 @@ func (d *WinDivertDriver) Status() EngineStatus {
 		Enabled:            d.enabled,
 		Backend:            "windows-windivert",
 		ExtensionInstalled: true,
-		DNSProxyActive:     d.state == StateRunning,
+		DNSProxyActive:     new(d.state == StateRunning),
 		ActiveProxies:      len(d.proxies),
 		ActiveRules:        activeRules,
 		ActiveFlows:        activeFlows,

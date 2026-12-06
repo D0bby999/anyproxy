@@ -26,15 +26,16 @@ const (
 
 // EngineStatus describes the current state of the OS interception driver.
 type EngineStatus struct {
-	State              EngineState `json:"state"`
-	Enabled            bool        `json:"enabled"`
-	Backend            string      `json:"backend"` // "macos-ne", "windows-windivert", "loopback-dev"
-	ExtensionInstalled bool        `json:"extensionInstalled"`
-	DNSProxyActive     bool        `json:"dnsProxyActive"`
-	ActiveProxies      int         `json:"activeProxies"`
-	ActiveRules        int         `json:"activeRules"`
-	ActiveFlows        int         `json:"activeFlows"`
-	Message            string      `json:"message,omitempty"`
+	State               EngineState `json:"state"`
+	Enabled             bool        `json:"enabled"`
+	Backend             string      `json:"backend"` // "macos-ne", "windows-windivert", "loopback-dev"
+	ExtensionInstalled  bool        `json:"extensionInstalled"`
+	DNSProxyActive      *bool       `json:"dnsProxyActive,omitempty"` // nil if the driver cannot observe the DNS provider
+	ProfileApplyPending bool        `json:"profileApplyPending,omitempty"`
+	ActiveProxies       int         `json:"activeProxies"`
+	ActiveRules         int         `json:"activeRules"`
+	ActiveFlows         int         `json:"activeFlows"`
+	Message             string      `json:"message,omitempty"`
 }
 
 // RuntimeOptions carries global runtime flags synchronized to the driver alongside proxies and rules.

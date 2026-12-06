@@ -1900,13 +1900,15 @@ class AppProxyProvider: NETransparentProxyProvider {
             destination = name
         }
         let proxyEndpoint = NWHostEndpoint(hostname: config.host, port: String(config.port))
-        let proxyConnection = createTCPConnection(to: proxyEndpoint, enableTLS: false, tlsParameters: nil, delegate: nil)
+        let type = config.type.lowercased()
+        // Use system trust and the proxy hostname, not the CONNECT destination.
+        let proxyConnection = createTCPConnection(to: proxyEndpoint, enableTLS: type == "https", tlsParameters: nil, delegate: nil)
         armHandshakeTimeout(flow: flow, connection: proxyConnection)
 
-        switch config.type.lowercased() {
+        switch type {
         case "socks5":
             handleSOCKS5Proxy(clientFlow: flow, proxyConnection: proxyConnection, destination: destination, port: port, username: config.username, password: config.password)
-        case "http":
+        case "http", "https":
             handleHTTPProxy(clientFlow: flow, proxyConnection: proxyConnection, destination: destination, port: port, username: config.username, password: config.password)
         default:
             log("unsupported proxy type: \(config.type)", level: "ERROR")

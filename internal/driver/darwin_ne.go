@@ -73,9 +73,6 @@ type NEDriver struct {
 	opts        RuntimeOptions
 	stopPollCh  chan struct{}
 	pollRunning bool
-	// last NEVPNStatus read from the extension, so Status() reports what is
-	// really running instead of what the last command intended
-	tunnelStatus int
 	// test seams: when set, replace the cgo bridge calls
 	sendMessage  func(payload []byte) ([]byte, error)
 	statusReader func() (int, string, error)
@@ -117,11 +114,6 @@ func (d *NEDriver) Start(ctx context.Context) error {
 		d.failEngine(msg)
 		return errors.New(msg)
 	}
-	if status, _, err := d.readStatus(); err == nil {
-		d.mu.Lock()
-		d.tunnelStatus = status
-		d.mu.Unlock()
-	}
 
 	// A rejected config used to be dropped on the floor, which is how the ui
 	// ended up saying "Running" while the extension had no proxy and no rules.
@@ -155,9 +147,6 @@ func (d *NEDriver) shutdownTunnel() {
 	_ = d.sendAction(map[string]any{"action": "clearConfig"})
 	var errBuf [1024]C.char
 	C.anyproxy_ne_stop(&errBuf[0], C.int(len(errBuf)))
-	d.mu.Lock()
-	d.tunnelStatus = neStatusDisconnected
-	d.mu.Unlock()
 }
 
 func (d *NEDriver) failEngine(msg string) {
@@ -181,7 +170,6 @@ func (d *NEDriver) Stop() error {
 		d.state = StateStopped
 		d.enabled = false
 		d.message = "Network Extension stopped"
-		d.tunnelStatus = neStatusDisconnected
 		d.mu.Unlock()
 		return nil
 	}
@@ -203,7 +191,6 @@ func (d *NEDriver) Stop() error {
 	d.state = StateStopped
 	d.enabled = false
 	d.message = "Network Extension stopped"
-	d.tunnelStatus = neStatusDisconnected
 	d.mu.Unlock()
 	return nil
 }
@@ -247,14 +234,10 @@ func (d *NEDriver) Status() EngineStatus {
 		Enabled:            d.enabled,
 		Backend:            "macos-ne",
 		ExtensionInstalled: neAvailable(),
-		// reported from the status the extension last returned, not from the
-		// state we intended: this used to claim DNS was active whenever the
-		// driver thought it was running
-		DNSProxyActive: d.tunnelStatus == neStatusConnected,
-		ActiveProxies:  len(d.proxies),
-		ActiveRules:    activeRules,
-		ActiveFlows:    activeFlows,
-		Message:        d.message,
+		ActiveProxies:      len(d.proxies),
+		ActiveRules:        activeRules,
+		ActiveFlows:        activeFlows,
+		Message:            d.message,
 	}
 }
 
@@ -461,7 +444,6 @@ func (d *NEDriver) pollTunnelHealth() {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.tunnelStatus = status
 	if !d.enabled {
 		return
 	}
