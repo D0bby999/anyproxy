@@ -59,6 +59,8 @@ export function SaveProxy(arg1:pbprofile.ProxyConfig):Promise<pbprofile.Profile>
 
 export function SaveRule(arg1:pbprofile.ProxyRule):Promise<pbprofile.Profile>;
 
+export function RetryProfileSync():Promise<driver.EngineStatus>;
+
 export function SetCompactMode(arg1:boolean,arg2:boolean):Promise<void>;
 
 export function SetDefaultProxy(arg1:string):Promise<pbprofile.Profile>;

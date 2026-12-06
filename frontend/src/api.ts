@@ -48,6 +48,7 @@ interface WailsApp {
   StopEngine(): Promise<EngineStatus>
   SetEngineEnabled(enabled: boolean): Promise<EngineStatus>
   Status(): Promise<EngineStatus>
+  RetryProfileSync(): Promise<EngineStatus>
   UpdateOptions(
     trafficLogging: boolean,
     dnsViaProxy: boolean,

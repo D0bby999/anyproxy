@@ -81,7 +81,8 @@ export interface EngineStatus {
   enabled: boolean
   backend: string
   extensionInstalled: boolean
-  dnsProxyActive: boolean
+  dnsProxyActive?: boolean
+  profileApplyPending?: boolean
   activeProxies: number
   activeRules: number
   activeFlows: number

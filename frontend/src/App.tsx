@@ -45,6 +45,7 @@ export default function App() {
   const [updateError, setUpdateError] = useState('')
   const [proxyHealth, setProxyHealth] = useState<ProxyHealthStatus | null>(null)
   const [retryingHealth, setRetryingHealth] = useState(false)
+  const [retryingProfile, setRetryingProfile] = useState(false)
   const [showLeakModal, setShowLeakModal] = useState(false)
   const [profileDialog, setProfileDialog] = useState<{
     mode: 'create' | 'duplicate' | 'rename'
@@ -80,7 +81,7 @@ export default function App() {
         wantAct ? app.GetActivityLogs(100) : null,
         app.ProxyHealth ? app.ProxyHealth() : null,
       ])
-      if (st && (st.state !== curEngine?.state || st.message !== curEngine?.message || st.enabled !== curEngine?.enabled)) {
+      if (st && (st.state !== curEngine?.state || st.message !== curEngine?.message || st.enabled !== curEngine?.enabled || st.profileApplyPending !== curEngine?.profileApplyPending)) {
         setEngine(st)
         live.current.engine = st
       }
@@ -418,6 +419,24 @@ export default function App() {
     ])
   ).filter(Boolean)
 
+  const pendingProfileAlert = engine?.profileApplyPending && (
+    <div className="health-alert-bar" role="alert">
+      <span className="health-alert-copy">{t.health.profilePending}</span>
+      <button type="button" className="btn sm" disabled={retryingProfile} onClick={async () => {
+        setRetryingProfile(true)
+        try {
+          const st = await app.RetryProfileSync()
+          setEngine(st)
+          live.current.engine = st
+        } catch (err) {
+          toast(err instanceof Error ? err.message : String(err), 'error')
+        } finally {
+          setRetryingProfile(false)
+        }
+      }}>{t.health.retry}</button>
+    </div>
+  )
+
   if (compact) {
     return (
       <>
@@ -427,6 +446,7 @@ export default function App() {
           profiles={profiles.names.length > 0 ? profiles.names : [profile?.name || 'Default']}
           flows={flows}
           alwaysOnTop={alwaysOnTop}
+          banner={pendingProfileAlert}
           onToggleEngine={handleToggleEngine}
           onSetDefaultProxy={handleSetDefaultProxy}
           onTestProxy={handleTestProxy}
@@ -528,6 +548,7 @@ export default function App() {
       />
 
       <main className="main">
+        {pendingProfileAlert}
         {proxyHealth?.checked && !proxyHealth.healthy && engine?.state === 'running' && (
           <div className="health-alert-bar" role="alert">
             <Icon name="warn" className="icon sm health-alert-icon" />

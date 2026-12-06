@@ -244,6 +244,7 @@ export const en = {
     noDirectProbeNote: 'Probes run strictly through your proxy tunnel and local gateway so your real IP is never sent directly.',
   },
   health: {
+    profilePending: 'Profile saved, but the engine has not applied all changes.',
     failClosedTitle: 'Proxy unreachable · Fail-closed active',
     failClosedBody: (name: string, addr: string) =>
       `${name} (${addr}) is not responding. Outbound traffic is blocked so your real IP is not exposed.`,

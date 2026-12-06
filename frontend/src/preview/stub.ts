@@ -138,7 +138,6 @@ let engineStatusData: EngineStatus = {
   enabled: true,
   backend: 'macos-ne',
   extensionInstalled: true,
-  dnsProxyActive: true,
   activeProxies: 3,
   activeRules: 5,
   activeFlows: 4,
@@ -606,7 +605,7 @@ export const stubApp = {
     }
     const isSocks = px.type === 'socks5'
     return {
-      overall: activeProfileData.dnsViaProxy && px.sendDomainToProxy ? 'protected' : 'warning',
+      overall: 'warning',
       exitIp: px.exitIp || '103.21.244.10',
       country: px.country || 'SG',
       proxyName: px.name,
@@ -619,9 +618,9 @@ export const stubApp = {
         {
           id: 'dns',
           name: 'DNS Leak Protection',
-          status: activeProfileData.dnsViaProxy && px.sendDomainToProxy ? 'ok' : 'warn',
+          status: 'warn',
           detail: activeProfileData.dnsViaProxy && px.sendDomainToProxy
-            ? 'DNS via Proxy and Remote Domain Resolution are both enabled.'
+            ? 'Remote DNS resolution is configured. The resolver path has not been verified; local DNS may still see hostnames.'
             : 'Local DNS may see hostnames. Enable DNS via Proxy and Resolve domains via proxy.',
         },
         {
@@ -674,6 +673,10 @@ export const stubApp = {
     return { ...engineStatusData }
   },
   Status: async (): Promise<EngineStatus> => ({ ...engineStatusData }),
+  RetryProfileSync: async (): Promise<EngineStatus> => {
+    engineStatusData.profileApplyPending = false
+    return { ...engineStatusData }
+  },
   UpdateOptions: async (
     trafficLogging: boolean,
     dnsViaProxy: boolean,

@@ -11,6 +11,7 @@ export function CompactView({
   profiles,
   flows,
   alwaysOnTop,
+  banner,
   onToggleEngine,
   onSetDefaultProxy,
   onTestProxy,
@@ -23,6 +24,7 @@ export function CompactView({
   profiles: string[]
   flows: Flow[]
   alwaysOnTop: boolean
+  banner?: React.ReactNode
   onToggleEngine: () => void
   onSetDefaultProxy: (id: string) => Promise<void>
   onTestProxy: (px: ProxyConfig) => Promise<CheckReport | undefined>
@@ -99,6 +101,8 @@ export function CompactView({
           </button>
         </div>
       </header>
+
+      {banner}
 
       <div className="compact-body">
         <section className="compact-engine-card">

@@ -5,7 +5,8 @@ export namespace driver {
 	    enabled: boolean;
 	    backend: string;
 	    extensionInstalled: boolean;
-	    dnsProxyActive: boolean;
+	    dnsProxyActive?: boolean;
+	    profileApplyPending?: boolean;
 	    activeProxies: number;
 	    activeRules: number;
 	    activeFlows: number;
@@ -22,6 +23,7 @@ export namespace driver {
 	        this.backend = source["backend"];
 	        this.extensionInstalled = source["extensionInstalled"];
 	        this.dnsProxyActive = source["dnsProxyActive"];
+	        this.profileApplyPending = source["profileApplyPending"];
 	        this.activeProxies = source["activeProxies"];
 	        this.activeRules = source["activeRules"];
 	        this.activeFlows = source["activeFlows"];

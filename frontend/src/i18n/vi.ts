@@ -238,6 +238,7 @@ export const vi: Translations = {
     noDirectProbeNote: 'Kiểm tra chỉ đi qua đường hầm proxy và gateway cục bộ, không gửi request trực tiếp làm lộ IP thật.',
   },
   health: {
+    profilePending: 'Đã lưu cấu hình, nhưng bộ định tuyến chưa áp dụng hết thay đổi.',
     failClosedTitle: 'Proxy mất kết nối · Đang chặn an toàn (Fail-closed)',
     failClosedBody: (name: string, addr: string) =>
       `${name} (${addr}) không phản hồi. Lưu lượng đang được chặn để không lộ IP thật của bạn.`,
