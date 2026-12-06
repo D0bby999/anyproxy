@@ -1,7 +1,7 @@
 {
   "version": "1.0.12",
   "date": "2026-11-23",
-  "notes": "Fix Direct default route for app-specific proxy rules, simplify the Routing Rules editor (moving advanced options into Advanced), auto-match macOS .app helpers and child processes, support localhostViaProxy on macOS NE, and strengthen light/dark UI border contrast.",
+  "notes": "Add Oxylabs China recommended partner under Buy proxies, harden macOS Network Extension and DNS/system proxy lifecycle, and surface pending profile sync status with retry.",
   "assets": {
     "darwin-arm64": {
       "url": "https://github.com/D0bby999/anyproxy/releases/download/v1.0.12/AnyProxy-darwin-arm64.dmg",
