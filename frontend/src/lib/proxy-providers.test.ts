@@ -5,7 +5,7 @@ import { vi as viCatalog } from '../i18n/vi'
 import { providerLogo, providers, providerTypes } from './proxy-providers'
 
 it('has unique ids, https links, bundled logos, and descriptions in both languages', () => {
-  expect(providers.length).toBe(22)
+  expect(providers.length).toBe(23)
   expect(new Set(providers.map((p) => p.id)).size).toBe(providers.length)
   expect(new Set(providers.map((p) => p.name)).size).toBe(providers.length)
   for (const p of providers) {
@@ -21,4 +21,7 @@ it('has unique ids, https links, bundled logos, and descriptions in both languag
   }
   expect(providers[0].id).toBe('oxylabs')
   expect(providers[0].recommended).toBe(true)
+  expect(providers[1].id).toBe('oxylabs-china')
+  expect(providers[1].recommended).toBe(true)
+  expect(providers[1].url).toBe('https://oxylabs.go2cloud.org/aff_c?offer_id=17&aff_id=2794')
 })

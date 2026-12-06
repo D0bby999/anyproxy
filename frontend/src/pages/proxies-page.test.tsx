@@ -95,9 +95,11 @@ it('opens Buy proxies dialog with partner cards, filters by type, opens external
 
   fireEvent.click(screen.getByRole('button', { name: t.proxies.buy }))
   const dialog = screen.getByRole('dialog', { name: t.proxies.buy })
-  expect(within(dialog).getAllByRole('listitem').map((el) => el.querySelector('b')?.textContent))
+  const items = within(dialog).getAllByRole('listitem')
+  expect(items.map((el) => el.querySelector('b')?.textContent))
     .toEqual(providers.map((p) => p.name))
-  expect(within(dialog).getAllByRole('listitem')[0].textContent).toContain(t.partners.recommended)
+  expect(items[0].textContent).toContain(t.partners.recommended)
+  expect(items[1].textContent).toContain(t.partners.recommended)
 
   fireEvent.click(within(within(dialog).getByRole('group', { name: t.partners.filter })).getByRole('button', { name: t.partners.types.mobile }))
   const mobile = providers.filter((p) => p.types.includes('mobile'))
@@ -106,10 +108,14 @@ it('opens Buy proxies dialog with partner cards, filters by type, opens external
   expect(within(dialog).queryByText('Massive')).toBeNull()
 
   fireEvent.click(within(dialog).getByRole('button', { name: t.partners.all }))
-  expect(within(dialog).getAllByRole('listitem')).toHaveLength(providers.length)
+  const allItems = within(dialog).getAllByRole('listitem')
+  expect(allItems).toHaveLength(providers.length)
 
-  fireEvent.click(within(dialog).getByRole('button', { name: /Oxylabs/ }))
+  fireEvent.click(allItems.find((el) => el.querySelector('b')?.textContent === 'Oxylabs')!.querySelector('button')!)
   expect(openExternal).toHaveBeenCalledWith('https://oxylabs.go2cloud.org/aff_c?offer_id=7&aff_id=2794')
+
+  fireEvent.click(allItems.find((el) => el.querySelector('b')?.textContent === 'Oxylabs China')!.querySelector('button')!)
+  expect(openExternal).toHaveBeenCalledWith('https://oxylabs.go2cloud.org/aff_c?offer_id=17&aff_id=2794')
 
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.queryByRole('dialog', { name: t.proxies.buy })).toBeNull()

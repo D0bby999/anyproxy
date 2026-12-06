@@ -17,6 +17,7 @@ const all: ProviderType[] = ['residential', 'isp', 'mobile', 'datacenter']
 
 export const providers: Provider[] = [
   { id: 'oxylabs', name: 'Oxylabs', url: 'https://oxylabs.go2cloud.org/aff_c?offer_id=7&aff_id=2794', recommended: true, types: all },
+  { id: 'oxylabs-china', name: 'Oxylabs China', url: 'https://oxylabs.go2cloud.org/aff_c?offer_id=17&aff_id=2794', recommended: true, types: all },
   { id: 'decodo', name: 'Decodo', url: 'https://dashboard.decodo.com/register?referral_code=2973fec4bd68c176365c5cf1ef80bade6eaccdde', types: all },
   { id: 'brightdata', name: 'Bright Data', url: 'https://get.brightdata.com/nhyeetzbk27n', types: all },
   { id: 'soax', name: 'SOAX', url: 'https://soax.com/', types: all },
