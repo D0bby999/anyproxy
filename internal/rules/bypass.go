@@ -4,14 +4,6 @@ package rules
 
 import "net/netip"
 
-func IsLoopbackAddr(addr netip.Addr) bool {
-	if !addr.IsValid() {
-		return false
-	}
-	u := addr.Unmap()
-	return u.IsLoopback()
-}
-
 func ShouldBypassProxy(destIP string, destPort uint16, isUDP bool, localhostViaProxy bool) bool {
 	if isUDP && (destPort == 67 || destPort == 68 || destPort == 546 || destPort == 547) {
 		return true

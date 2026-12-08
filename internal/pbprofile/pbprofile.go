@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 )
@@ -758,14 +757,6 @@ func MarshalProfile(p Profile) ([]byte, error) {
 		out["LogFilters"] = filters
 	}
 	return json.MarshalIndent(out, "", "  ")
-}
-
-func WriteProfileFile(path string, p Profile) error {
-	b, err := MarshalProfile(p)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, b, 0o600)
 }
 
 func ParseRulesJSON(r io.Reader, defaultProxyID string) ([]ProxyRule, error) {

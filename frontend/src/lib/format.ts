@@ -8,14 +8,3 @@ export function formatBytes(n: number): string {
   return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`
 }
 
-export function formatDuration(ms: number): string {
-  if (!ms || ms < 0) return '0s'
-  const secs = Math.floor(ms / 1000)
-  if (secs < 60) return `${secs}s`
-  const mins = Math.floor(secs / 60)
-  const remSecs = secs % 60
-  if (mins < 60) return `${mins}m ${remSecs}s`
-  const hours = Math.floor(mins / 60)
-  return `${hours}h ${mins % 60}m`
-}
-
