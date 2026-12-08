@@ -20,7 +20,6 @@ func TestTrackerLifecycleAndEviction(t *testing.T) {
 	tr.AddBytes(id2, 512, 2048)
 	tr.CloseFlow(id1)
 
-	// Adding a 4th flow when capacity is 3 should evict id1 (the closed flow) first
 	id4 := tr.StartFlow(Flow{PID: 103, ProcessName: "node", DestIP: "8.8.8.8", Port: 53, IsUDP: true, ProxyID: "p1"})
 
 	flows := tr.GetFlows(10)
@@ -57,7 +56,6 @@ func TestTrackerReplaceFromExternalPreservesClosedAndLocal(t *testing.T) {
 		{ID: "ne-2", PID: 201, ProcessName: "Safari", DestIP: "1.1.1.1", Host: "one.one.one.one", Port: 443, Sent: 50, Received: 60, AgeMs: 100},
 	})
 
-	// Second poll: ne-1 is gone (closed), ne-2 has more bytes
 	tr.ReplaceFromExternal([]Flow{
 		{ID: "ne-2", PID: 201, ProcessName: "Safari", DestIP: "1.1.1.1", Host: "one.one.one.one", Port: 443, Sent: 500, Received: 1600, AgeMs: 1100},
 	})
@@ -87,7 +85,6 @@ func TestTrackerReplaceFromExternalPreservesClosedAndLocal(t *testing.T) {
 func TestLogManagerDedupUDPWindowAndFilters(t *testing.T) {
 	lm := NewLogManager()
 
-	// 1. Default deduplication mode (LogEveryConnection = false)
 	e := ConnectionLogEntry{
 		ProcessName: "curl",
 		DestIP:      "93.184.216.34",
@@ -106,7 +103,6 @@ func TestLogManagerDedupUDPWindowAndFilters(t *testing.T) {
 		t.Fatalf("expected 1 deduplicated entry with Count=3, got %+v", logs)
 	}
 
-	// 2. LogEveryConnection = true: TCP logs every connection; UDP deduplicates within 30s window
 	lm.ClearConnectionLogs()
 	lm.SetConfig(LogConfig{
 		TrafficLoggingEnabled: true,
@@ -128,14 +124,13 @@ func TestLogManagerDedupUDPWindowAndFilters(t *testing.T) {
 		Action:      "DIRECT",
 	}
 	lm.RecordConnectionAt(udpEntry, t0)
-	lm.RecordConnectionAt(udpEntry, t0.Add(10*time.Second)) // within 30s silence window -> increments Count
-	lm.RecordConnectionAt(udpEntry, t0.Add(45*time.Second)) // >30s after last seen -> new entry
+	lm.RecordConnectionAt(udpEntry, t0.Add(10*time.Second))
+	lm.RecordConnectionAt(udpEntry, t0.Add(45*time.Second))
 	udpLogs := lm.ConnectionLogs(10)
 	if len(udpLogs) != 2 || udpLogs[1].Count != 2 || udpLogs[0].Count != 1 {
 		t.Fatalf("unexpected UDP 30s window logs: %+v", udpLogs)
 	}
 
-	// 3. LogFilters: EXCLUDE takes priority over INCLUDE
 	lm.ClearConnectionLogs()
 	lm.SetConfig(LogConfig{
 		TrafficLoggingEnabled: true,
@@ -179,7 +174,6 @@ func TestLogManagerDedupUDPWindowAndFilters(t *testing.T) {
 		t.Fatalf("expected curl HTTPS 443 to pass INCLUDE filter")
 	}
 
-	// 4. WarnOnce deduplication
 	if !lm.WarnOnce("http-udp:p1", "HTTP proxy p1 does not support UDP; routing DIRECT") {
 		t.Fatalf("expected first WarnOnce to return true")
 	}
@@ -190,7 +184,6 @@ func TestLogManagerDedupUDPWindowAndFilters(t *testing.T) {
 		t.Fatalf("expected 1 activity log entry, got %d", got)
 	}
 
-	// 5. AutoClearLogs at 500 entries
 	lm.ClearConnectionLogs()
 	lm.SetConfig(LogConfig{
 		TrafficLoggingEnabled: true,

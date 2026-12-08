@@ -1,8 +1,6 @@
 #include "pb_internal.h"
 
-// Proxy config: config store, lookup helpers, and management/test API.
 
-// Helper: find proxy config by ID (0 = first available; non-zero IDs fail closed instead of falling back)
 PROXY_CONFIG* find_proxy_config(UINT32 config_id)
 {
     if (config_id == 0)
@@ -15,7 +13,6 @@ PROXY_CONFIG* find_proxy_config(UINT32 config_id)
     return NULL;
 }
 
-// Helper: check if any proxy config is SOCKS5 (needed to decide whether to start UDP relay)
 BOOL any_socks5_config(void)
 {
     for (int i = 0; i < g_proxy_config_count; i++)
@@ -28,11 +25,6 @@ BOOL any_socks5_config(void)
     return FALSE;
 }
 
-// TRUE if any enabled PROXY rule routes traffic through this proxy config. Used to skip
-// proactively establishing UDP ASSOCIATE for configs that no rule uses - otherwise the
-// relay wastes time (and can stall on a dead/unreachable host) connecting to proxies that
-// will never carry traffic. A rule with proxy_config_id 0 means "first available", which
-// could resolve to any config, so its presence marks all configs as potentially used.
 BOOL is_proxy_config_referenced(UINT32 config_id)
 {
     BOOL referenced = FALSE;
@@ -96,7 +88,6 @@ PROXYBRIDGE_API BOOL ProxyBridge_EditProxyConfig(UINT32 config_id, ProxyType typ
         PROXY_CONFIG *cfg = &g_proxy_configs[i];
         if (cfg->config_id == config_id)
         {
-            // Close any open UDP state before changing config
             if (cfg->udp_tcp_ctrl != INVALID_SOCKET)  { closesocket(cfg->udp_tcp_ctrl);  cfg->udp_tcp_ctrl  = INVALID_SOCKET; }
             if (cfg->udp_send_sock != INVALID_SOCKET) { closesocket(cfg->udp_send_sock); cfg->udp_send_sock = INVALID_SOCKET; }
             cfg->udp_connected = FALSE;
@@ -128,7 +119,6 @@ PROXYBRIDGE_API BOOL ProxyBridge_DeleteProxyConfig(UINT32 config_id)
             if (cfg->udp_tcp_ctrl != INVALID_SOCKET)  { closesocket(cfg->udp_tcp_ctrl);  }
             if (cfg->udp_send_sock != INVALID_SOCKET) { closesocket(cfg->udp_send_sock); }
 
-            // Shift remaining entries down
             int remaining = g_proxy_config_count - i - 1;
             if (remaining > 0)
                 memmove(&g_proxy_configs[i], &g_proxy_configs[i + 1], remaining * sizeof(PROXY_CONFIG));
@@ -167,7 +157,6 @@ PROXYBRIDGE_API int ProxyBridge_TestProxyConfig(UINT32 config_id, const char* ta
         return -1;
     }
 
-    // Set timeout
     DWORD timeout = 10000;
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&timeout, sizeof(timeout));
@@ -241,7 +230,6 @@ PROXYBRIDGE_API int ProxyBridge_TestProxyConfigEx(UINT32 config_id, const char* 
 
     int overall = 0;
 
-    // ── Test 1: TCP connection to the proxy server ───────────────────────────
     TLOG("");
     TLOG("Test 1: Connection to the proxy server");
     SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -264,7 +252,6 @@ PROXYBRIDGE_API int ProxyBridge_TestProxyConfigEx(UINT32 config_id, const char* 
     TLOG("  Connection established (%llu ms)", connect_ms);
     TLOG("  Test 1 passed");
 
-    // ── Test 2: Connection through the proxy server ──────────────────────────
     TLOG("");
     TLOG("Test 2: Connection through the proxy server");
     UINT32 dest_ip = resolve_hostname(target_host);
@@ -291,7 +278,6 @@ PROXYBRIDGE_API int ProxyBridge_TestProxyConfigEx(UINT32 config_id, const char* 
             if (use_auth) TLOG("  Authentication was successful");
             TLOG("  Connection to %s:%u established through the proxy (%llu ms)", target_host, target_port, h1 - h0);
 
-            // Try to load a default web page (best-effort; needs a web server on the target).
             char req[256];
             int rn = _snprintf_s(req, sizeof(req), _TRUNCATE,
                                  "GET / HTTP/1.0\r\nHost: %s\r\nUser-Agent: ProxyBridge-Check\r\nConnection: close\r\n\r\n",
@@ -318,13 +304,11 @@ PROXYBRIDGE_API int ProxyBridge_TestProxyConfigEx(UINT32 config_id, const char* 
     }
     closesocket(s);
 
-    // ── Test 3: Proxy server latency ─────────────────────────────────────────
     TLOG("");
     TLOG("Test 3: Proxy server latency");
     TLOG("  Latency = %llu ms", connect_ms);
     TLOG("  Test 3 passed");
 
-    // ── Test 4: SOCKS5 UDP ASSOCIATE support ─────────────────────────────────
     if (is_socks)
     {
         TLOG("");

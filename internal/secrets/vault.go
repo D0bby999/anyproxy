@@ -14,8 +14,6 @@ import (
 	"sync"
 )
 
-// Vault keeps every secret in one encrypted file; only the file's key is in
-// the system store (Keychain, Credential Manager).
 type Vault struct {
 	store Store
 	path  string

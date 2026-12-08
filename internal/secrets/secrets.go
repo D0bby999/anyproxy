@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package secrets keeps proxy passwords out of the database, logs and command
-// lines. Production storage is the macOS Keychain, or Windows Credential
-// Manager on Windows.
 package secrets
 
 import (
@@ -18,14 +15,12 @@ const (
 
 var ErrNotFound = errors.New("secret not found")
 
-// Store reads and writes opaque secrets addressed by service and account.
 type Store interface {
 	Get(service, account string) ([]byte, error)
 	Set(service, account string, data []byte) error
 	Delete(service, account string) error
 }
 
-// Memory is an in-process Store for tests.
 type Memory struct {
 	mu sync.Mutex
 	m  map[string][]byte
@@ -68,7 +63,6 @@ func (s *Memory) Accounts(service string) (accts []string, err error) {
 	return accts, nil
 }
 
-// Wipe zeroes a secret buffer once it has been handed off.
 func Wipe(b []byte) {
 	for i := range b {
 		b[i] = 0

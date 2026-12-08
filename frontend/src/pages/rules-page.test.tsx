@@ -41,12 +41,10 @@ it('picks/removes multiple apps as chips, keeps Advanced collapsed by default, a
   await user.click(screen.getAllByRole('button', { name: t.rules.newBtn })[0])
   const dialog = screen.getByRole('dialog', { name: t.rules.newBtn })
 
-  // Advanced fields (name, action, targets, ports) stay hidden behind disclosure toggle on New Rule.
   expect(within(dialog).queryByLabelText(t.rules.name)).toBeNull()
   expect(within(dialog).queryByLabelText(t.rules.targets)).toBeNull()
   expect(within(dialog).queryByLabelText(t.rules.ports)).toBeNull()
 
-  // New Rule starts directly in "Only these apps" mode with proxy selector visible.
   const proxySelect = within(dialog).getByLabelText(t.rules.selectProxy) as HTMLSelectElement
   await user.selectOptions(proxySelect, 'p1')
 
@@ -55,19 +53,16 @@ it('picks/removes multiple apps as chips, keeps Advanced collapsed by default, a
   await user.selectOptions(picker, '*/Cursor.app/*; Cursor*')
   await user.type(within(dialog).getByLabelText(t.rules.applications), 'curl{enter}')
 
-  // Grouped app presets render as clean single chips (not raw glob tokens).
   const chipsList = within(dialog).getByRole('list', { name: t.rules.selectedApps })
   expect(within(chipsList).getByText('Google Chrome')).toBeTruthy()
   expect(within(chipsList).getByText('Cursor')).toBeTruthy()
   expect(within(chipsList).getByText('curl')).toBeTruthy()
 
-  // Removing one chip via its close button removes all its underlying tokens.
   await user.click(within(chipsList).getByRole('button', { name: `${t.rules.removeApp} Cursor` }))
   expect(within(chipsList).queryByText('Cursor')).toBeNull()
   expect(within(chipsList).getByText('Google Chrome')).toBeTruthy()
   expect(within(chipsList).getByText('curl')).toBeTruthy()
 
-  // Expanding Advanced reveals action, name, protocol, targets, and ports.
   await user.click(within(dialog).getByRole('button', { name: new RegExp(t.rules.advancedSection) }))
   await user.click(within(dialog).getByRole('button', { name: t.rules.actionBlock }))
   expect(within(dialog).queryByLabelText(t.rules.selectProxy)).toBeNull()
@@ -135,7 +130,6 @@ it('creates an exclude ("All except") rule directly, validates empty apps, and d
 
   expect(screen.getByText(`${t.rules.exceptPrefix}: Telegram, Safari`)).toBeTruthy()
 
-  // Clicking on a rule row opens the Edit Rule modal directly without fallback warning
   await user.click(screen.getByText('System Except Chat'))
   const editDialog = screen.getByRole('dialog', { name: t.rules.editTitle })
   expect(editDialog).toBeTruthy()
@@ -149,11 +143,9 @@ it('creates an exclude ("All except") rule directly, validates empty apps, and d
 
   await user.click(within(dialog).getByRole('button', { name: t.rules.matchExclude }))
 
-  // No fallback warning inside New Rule modal either
   expect(within(dialog).queryByText(t.rules.fallbackProxyWarn)).toBeNull()
   expect(within(dialog).queryByRole('button', { name: t.rules.switchFallbackDirect })).toBeNull()
 
-  // Submitting without any excluded app shows validation error
   await user.click(within(dialog).getByRole('button', { name: t.actions.save }))
   await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toContain(t.rules.excludeRequired))
   expect(onSaveRule).not.toHaveBeenCalled()
@@ -196,7 +188,6 @@ it('keeps focus in other rule inputs while typing instead of jumping back to Rul
   const dialog = screen.getByRole('dialog', { name: t.rules.newBtn })
   const appsInput = within(dialog).getByLabelText(t.rules.applications) as HTMLInputElement
 
-  // Initial mount focuses the app input directly.
   expect(document.activeElement).toBe(appsInput)
 
   await user.type(appsInput, 'curl')
@@ -249,7 +240,6 @@ it('lets users save app directly without clearing "*", opens Advanced when editi
     />
   )
 
-  // Editing a rule with targets/ports/protocol automatically expands Advanced & shows app chips.
   await user.click(screen.getByRole('button', { name: t.actions.edit }))
   const editDialog = screen.getByRole('dialog', { name: t.rules.editTitle })
   expect((within(editDialog).getByLabelText(t.rules.targets) as HTMLInputElement).value).toBe('*.github.com')
@@ -268,7 +258,6 @@ it('lets users save app directly without clearing "*", opens Advanced when editi
   expect(within(dialog).queryByLabelText(t.rules.selectProxy)).toBeNull()
   expect(dialog.textContent).toContain(t.rules.directOutcome)
 
-  // Leaving Rule Name blank auto-generates a clean rule name on Save.
   await user.click(within(dialog).getByRole('button', { name: t.actions.save }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: t.rules.newBtn })).toBeNull())
   expect(onSaveRule).toHaveBeenCalledWith(
@@ -337,25 +326,21 @@ it('filters rules by action and multi-word search, locks reordering while filter
     />
   )
 
-  // Unfiltered: second row can move up
   const moveUpBtns = screen.getAllByRole('button', { name: t.actions.moveUp })
   expect((moveUpBtns[1] as HTMLButtonElement).disabled).toBe(false)
 
-  // Filter by Block action -> only r3 shown, reorder locked
   const filterGroup = screen.getByRole('group', { name: t.rules.action })
   await user.click(within(filterGroup).getByRole('button', { name: new RegExp(t.rules.actionBlock) }))
   expect(screen.getByText('Block Telemetry')).toBeTruthy()
   expect(screen.queryByText('Chrome via Tokyo')).toBeNull()
   expect((screen.getByRole('button', { name: t.actions.moveUp }) as HTMLButtonElement).disabled).toBe(true)
 
-  // Switch back to All and search multi-word ("chrome tokyo")
   await user.click(within(filterGroup).getByRole('button', { name: new RegExp(t.rules.filterAll) }))
   const searchInput = screen.getByLabelText(t.rules.searchPlaceholder)
   await user.type(searchInput, 'chrome tokyo')
   expect(screen.getByText('Chrome via Tokyo')).toBeTruthy()
   expect(screen.queryByText('Bypass LAN')).toBeNull()
 
-  // Non-matching query shows filtered empty state with Clear Filters
   await user.clear(searchInput)
   await user.type(searchInput, 'nonexistent-host-xyz')
   expect(screen.getByText(t.rules.noFilterMatches)).toBeTruthy()
@@ -399,23 +384,19 @@ it('confirms before deleting a rule and switches Default Route from the footer r
     />
   )
 
-  // Default Route footer row switches default proxy directly
   const defaultSelect = screen.getByLabelText(t.rules.defaultRouteLabel) as HTMLSelectElement
   expect(defaultSelect.value).toBe('')
   await user.selectOptions(defaultSelect, 'p1')
   expect(onSetDefaultProxy).toHaveBeenCalledWith('p1')
 
-  // Clicking delete opens confirmation modal instead of deleting immediately
   await user.click(screen.getByRole('button', { name: t.actions.delete }))
   const confirmDialog = screen.getByRole('dialog', { name: t.rules.confirmDelete })
   expect(confirmDialog.textContent).toContain('Dev Rule')
   expect(onDeleteRule).not.toHaveBeenCalled()
 
-  // Cancel keeps the rule
   await user.click(within(confirmDialog).getByRole('button', { name: t.actions.cancel }))
   expect(onDeleteRule).not.toHaveBeenCalled()
 
-  // Confirm deletes the rule
   await user.click(screen.getByRole('button', { name: t.actions.delete }))
   const confirmDialog2 = screen.getByRole('dialog', { name: t.rules.confirmDelete })
   await user.click(within(confirmDialog2).getByRole('button', { name: t.actions.delete }))
@@ -438,13 +419,11 @@ it('starts a rule from a starter template and saves localhostViaProxy from Advan
     />
   )
 
-  // Click "Proxy Browser" starter template in empty state
   await user.click(screen.getByRole('button', { name: t.rules.templateProxyBrowser }))
   const dialog = screen.getByRole('dialog', { name: t.rules.newBtn })
   const chipsList = within(dialog).getByRole('list', { name: t.rules.selectedApps })
   expect(within(chipsList).getByText('Google Chrome')).toBeTruthy()
 
-  // Expand Advanced and toggle localhostViaProxy
   await user.click(within(dialog).getByRole('button', { name: new RegExp(t.rules.advancedSection) }))
   const localhostSwitch = within(dialog).getByRole('switch', { name: t.rules.localhostViaProxy })
   expect(localhostSwitch.getAttribute('aria-checked')).toBe('false')
@@ -537,7 +516,6 @@ it('switches Default Route to Direct when saving an include-only Proxy rule for 
     />
   )
 
-  // Case 1: "Only these apps" with no app selected shows validation error instead of saving as "*"
   await user.click(screen.getAllByRole('button', { name: t.rules.newBtn })[0])
   let dialog = screen.getByRole('dialog', { name: t.rules.newBtn })
   await user.click(within(dialog).getByRole('button', { name: t.rules.matchInclude }))
@@ -545,7 +523,6 @@ it('switches Default Route to Direct when saving an include-only Proxy rule for 
   await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toContain(t.rules.includeRequired))
   expect(onSaveRule).not.toHaveBeenCalled()
 
-  // Case 2: "Only these apps" using a DIFFERENT proxy (p2) preserves Default Route (p1)
   await user.type(within(dialog).getByLabelText(t.rules.applications), 'curl{enter}')
   await user.selectOptions(within(dialog).getByLabelText(t.rules.selectProxy), 'p2')
   await user.click(within(dialog).getByRole('button', { name: t.actions.save }))
@@ -555,7 +532,6 @@ it('switches Default Route to Direct when saving an include-only Proxy rule for 
     expect.objectContaining({ processNames: 'curl', action: 'proxy', proxyConfigId: 'p2' })
   )
 
-  // Case 2: "Only these apps" using Default Proxy (p1) pins the rule to p1 and switches Default Route to Direct
   await user.click(screen.getAllByRole('button', { name: t.rules.newBtn })[0])
   dialog = screen.getByRole('dialog', { name: t.rules.newBtn })
   await user.click(within(dialog).getByRole('button', { name: t.rules.matchInclude }))

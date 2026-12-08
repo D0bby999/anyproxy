@@ -23,14 +23,12 @@ const (
 	DefaultSysProxyPort = 10800
 )
 
-// CommandRunner executes an external command and returns its combined output.
 type CommandRunner func(name string, args ...string) ([]byte, error)
 
 func defaultCommandRunner(name string, args ...string) ([]byte, error) {
 	return exec.Command(name, args...).CombinedOutput()
 }
 
-// SysProxyManager configures and restores OS-level system proxy settings (macOS networksetup / Windows Registry).
 type SysProxyManager struct {
 	mu              sync.Mutex
 	goos            string
@@ -40,7 +38,6 @@ type SysProxyManager struct {
 	touchedServices []string
 }
 
-// NewSysProxyManager creates a system proxy controller for the current OS targeting host:port.
 func NewSysProxyManager(host string, port int) *SysProxyManager {
 	if host == "" {
 		host = DefaultSysProxyHost
@@ -56,7 +53,6 @@ func NewSysProxyManager(host string, port int) *SysProxyManager {
 	}
 }
 
-// Enable points the OS system proxy (SOCKS5, HTTP, HTTPS) to the local inbound listener.
 func (m *SysProxyManager) Enable() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -71,7 +67,6 @@ func (m *SysProxyManager) Enable() error {
 	}
 }
 
-// Disable turns off the OS system proxy settings previously enabled by AnyProxy.
 func (m *SysProxyManager) Disable() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -88,7 +83,7 @@ func (m *SysProxyManager) Disable() error {
 
 func (m *SysProxyManager) enableDarwin() error {
 	if m.touchedServices == nil {
-		m.touchedServices = []string{} // distinguish this session from crash recovery
+		m.touchedServices = []string{}
 	}
 	services, err := m.listDarwinServices()
 	if err != nil {
@@ -192,13 +187,11 @@ func (m *SysProxyManager) disableWindows() error {
 	return nil
 }
 
-// SysProxyDriver wraps MockDriver with OS System Proxy activation for platforms without a kernel driver attached.
 type SysProxyDriver struct {
 	*MockDriver
 	sysProxy *SysProxyManager
 }
 
-// NewSysProxyDriver creates a Driver that toggles the OS System Proxy when started, paused, or stopped.
 func NewSysProxyDriver(backend string, sysProxy *SysProxyManager, dns *dnsmap.Store, tracker *flows.Tracker, logs *flows.LogManager) *SysProxyDriver {
 	fb := NewMockDriver(backend, dns, tracker, logs)
 	fb.SetMessage(fmt.Sprintf("System proxy ready (%s:%d)", sysProxy.host, sysProxy.port))

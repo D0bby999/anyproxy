@@ -22,7 +22,6 @@ const (
 	oldBundle  = ".AnyProxy-old.app"
 )
 
-// ErrTranslocated is returned when macOS runs AnyProxy from an AppTranslocation read-only path.
 var ErrTranslocated = errors.New("macOS runs AnyProxy from a read-only copy; move AnyProxy.app to Applications, open it from there and update again")
 
 var executable = os.Executable
@@ -38,7 +37,7 @@ func installedApp() (string, error) {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return "", err
 	}
-	app := filepath.Dir(filepath.Dir(filepath.Dir(exe))) // .app/Contents/MacOS/AnyProxy
+	app := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
 	if !strings.HasSuffix(app, ".app") {
 		return "", fmt.Errorf("AnyProxy is not running from an app bundle (%s)", exe)
 	}
@@ -48,8 +47,6 @@ func installedApp() (string, error) {
 	return app, nil
 }
 
-// Apply swaps the installed AnyProxy.app for the one inside the verified pkg (.dmg or .zip),
-// then starts a detached shell that waits for pid to exit, deletes the old copy, and opens the new app.
 func Apply(pkg string, pid int) error {
 	app, err := installedApp()
 	if err != nil {
@@ -141,7 +138,6 @@ func checkBundle(app string) error {
 	return nil
 }
 
-// CleanStale removes leftover staging or backup bundles from an interrupted update.
 func CleanStale() {
 	if app, err := installedApp(); err == nil {
 		_ = os.RemoveAll(filepath.Join(filepath.Dir(app), stagingDir))

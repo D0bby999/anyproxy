@@ -19,7 +19,6 @@ import (
 	"github.com/D0bby999/anyproxy/internal/update"
 )
 
-// StartupError returns any initialization error encountered during Wails startup.
 func (a *App) StartupError() string {
 	if a.startErr != nil {
 		return a.startErr.Error()
@@ -27,7 +26,6 @@ func (a *App) StartupError() string {
 	return ""
 }
 
-// ListProfiles returns all profile names and the active profile name.
 func (a *App) ListProfiles() (service.ProfileListSummary, error) {
 	if err := a.ready(); err != nil {
 		return service.ProfileListSummary{}, err
@@ -35,7 +33,6 @@ func (a *App) ListProfiles() (service.ProfileListSummary, error) {
 	return a.svc.ListProfiles()
 }
 
-// ActiveProfile returns the currently active profile.
 func (a *App) ActiveProfile() (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -43,7 +40,6 @@ func (a *App) ActiveProfile() (pbprofile.Profile, error) {
 	return a.svc.ActiveProfile()
 }
 
-// SwitchProfile switches the active profile by name and hot-reloads the driver.
 func (a *App) SwitchProfile(name string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -51,7 +47,6 @@ func (a *App) SwitchProfile(name string) (pbprofile.Profile, error) {
 	return a.svc.SwitchProfile(name)
 }
 
-// CreateProfile creates a new empty profile and makes it active.
 func (a *App) CreateProfile(name string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -59,7 +54,6 @@ func (a *App) CreateProfile(name string) (pbprofile.Profile, error) {
 	return a.svc.CreateProfile(name)
 }
 
-// DuplicateProfile duplicates srcName into newName and activates it.
 func (a *App) DuplicateProfile(srcName, newName string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -67,7 +61,6 @@ func (a *App) DuplicateProfile(srcName, newName string) (pbprofile.Profile, erro
 	return a.svc.DuplicateProfile(srcName, newName)
 }
 
-// RenameProfile renames oldName to newName.
 func (a *App) RenameProfile(oldName, newName string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -75,7 +68,6 @@ func (a *App) RenameProfile(oldName, newName string) (pbprofile.Profile, error) 
 	return a.svc.RenameProfile(oldName, newName)
 }
 
-// DeleteProfile deletes a profile by name.
 func (a *App) DeleteProfile(name string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -83,7 +75,6 @@ func (a *App) DeleteProfile(name string) (pbprofile.Profile, error) {
 	return a.svc.DeleteProfile(name)
 }
 
-// ImportProfileJSON imports a .pbprofile JSON string.
 func (a *App) ImportProfileJSON(raw string, makeActive bool) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -91,7 +82,6 @@ func (a *App) ImportProfileJSON(raw string, makeActive bool) (pbprofile.Profile,
 	return a.svc.ImportProfileJSON([]byte(raw), makeActive)
 }
 
-// ExportProfileJSON exports the named profile (or active profile) as a .pbprofile JSON string.
 func (a *App) ExportProfileJSON(name string, includePasswords bool) (string, error) {
 	if err := a.ready(); err != nil {
 		return "", err
@@ -103,7 +93,6 @@ func (a *App) ExportProfileJSON(name string, includePasswords bool) (string, err
 	return string(raw), nil
 }
 
-// SaveProxy adds or updates a proxy server in the active profile.
 func (a *App) SaveProxy(px pbprofile.ProxyConfig) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -111,7 +100,6 @@ func (a *App) SaveProxy(px pbprofile.ProxyConfig) (pbprofile.Profile, error) {
 	return a.svc.SaveProxy(px)
 }
 
-// DeleteProxy deletes a proxy server by ID from the active profile.
 func (a *App) DeleteProxy(proxyID string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -119,7 +107,6 @@ func (a *App) DeleteProxy(proxyID string) (pbprofile.Profile, error) {
 	return a.svc.DeleteProxy(proxyID)
 }
 
-// SetDefaultProxy sets the default proxy ID on the active profile.
 func (a *App) SetDefaultProxy(proxyID string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -127,7 +114,6 @@ func (a *App) SetDefaultProxy(proxyID string) (pbprofile.Profile, error) {
 	return a.svc.SetDefaultProxy(proxyID)
 }
 
-// TestProxy runs the 5-step Proxy Checker against proxyID and emits step events.
 func (a *App) TestProxy(proxyID, targetHost string, targetPort int) (netproxy.CheckReport, error) {
 	if err := a.ready(); err != nil {
 		return netproxy.CheckReport{}, err
@@ -142,7 +128,6 @@ func (a *App) TestProxy(proxyID, targetHost string, targetPort int) (netproxy.Ch
 	return a.svc.TestProxy(ctx, proxyID, targetHost, uint16(targetPort), nil)
 }
 
-// SaveRule adds or updates a routing rule in the active profile.
 func (a *App) SaveRule(r pbprofile.ProxyRule) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -150,7 +135,6 @@ func (a *App) SaveRule(r pbprofile.ProxyRule) (pbprofile.Profile, error) {
 	return a.svc.SaveRule(r)
 }
 
-// DeleteRule deletes a routing rule by ID from the active profile.
 func (a *App) DeleteRule(ruleID string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -158,7 +142,6 @@ func (a *App) DeleteRule(ruleID string) (pbprofile.Profile, error) {
 	return a.svc.DeleteRule(ruleID)
 }
 
-// ToggleRule enables or disables a routing rule by ID.
 func (a *App) ToggleRule(ruleID string, enabled bool) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -166,7 +149,6 @@ func (a *App) ToggleRule(ruleID string, enabled bool) (pbprofile.Profile, error)
 	return a.svc.ToggleRule(ruleID, enabled)
 }
 
-// MoveRule moves a rule up (delta < 0) or down (delta > 0) in priority order.
 func (a *App) MoveRule(ruleID string, delta int) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -174,7 +156,6 @@ func (a *App) MoveRule(ruleID string, delta int) (pbprofile.Profile, error) {
 	return a.svc.MoveRule(ruleID, delta)
 }
 
-// CloneRule duplicates a rule directly below the original.
 func (a *App) CloneRule(ruleID string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -182,7 +163,6 @@ func (a *App) CloneRule(ruleID string) (pbprofile.Profile, error) {
 	return a.svc.CloneRule(ruleID)
 }
 
-// ImportRulesJSON imports a standalone rules JSON array into the active profile.
 func (a *App) ImportRulesJSON(raw string) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -190,7 +170,6 @@ func (a *App) ImportRulesJSON(raw string) (pbprofile.Profile, error) {
 	return a.svc.ImportRulesJSON([]byte(raw))
 }
 
-// ExportRulesJSON exports the selected rule IDs (or all rules) as a JSON string.
 func (a *App) ExportRulesJSON(ruleIDs []string) (string, error) {
 	if err := a.ready(); err != nil {
 		return "", err
@@ -202,7 +181,6 @@ func (a *App) ExportRulesJSON(ruleIDs []string) (string, error) {
 	return string(raw), nil
 }
 
-// SimulateRule tests which rule (or Default Route) matches a hypothetical connection.
 func (a *App) SimulateRule(processName, host string, port int, protocol string) (service.RuleSimulationResult, error) {
 	if err := a.ready(); err != nil {
 		return service.RuleSimulationResult{}, err
@@ -210,7 +188,6 @@ func (a *App) SimulateRule(processName, host string, port int, protocol string) 
 	return a.svc.SimulateRule(processName, host, port, protocol)
 }
 
-// CheckLeak verifies exit IP, local gateway route, DNS posture, UDP guard, and fail-closed engine state.
 func (a *App) CheckLeak() (service.LeakReport, error) {
 	if err := a.ready(); err != nil {
 		return service.LeakReport{}, err
@@ -222,7 +199,6 @@ func (a *App) CheckLeak() (service.LeakReport, error) {
 	return a.svc.CheckLeak(ctx)
 }
 
-// ProxyHealth returns the current reachability snapshot of the active default proxy.
 func (a *App) ProxyHealth() service.ProxyHealthStatus {
 	if a.ready() != nil {
 		return service.ProxyHealthStatus{}
@@ -230,7 +206,6 @@ func (a *App) ProxyHealth() service.ProxyHealthStatus {
 	return a.svc.ProxyHealth()
 }
 
-// CheckActiveProxyHealth immediately probes TCP reachability of the active default proxy.
 func (a *App) CheckActiveProxyHealth() service.ProxyHealthStatus {
 	if a.ready() != nil {
 		return service.ProxyHealthStatus{}
@@ -242,14 +217,12 @@ func (a *App) CheckActiveProxyHealth() service.ProxyHealthStatus {
 	return a.svc.CheckActiveProxyHealth(ctx)
 }
 
-// TrimMemory releases closed flows, prunes log maps, and returns unused Go heap pages to the OS.
 func (a *App) TrimMemory() {
 	if a.svc != nil {
 		a.svc.TrimMemory()
 	}
 }
 
-// StartEngine activates the OS interception driver.
 func (a *App) StartEngine() (driver.EngineStatus, error) {
 	if err := a.ready(); err != nil {
 		return driver.EngineStatus{}, err
@@ -261,7 +234,6 @@ func (a *App) StartEngine() (driver.EngineStatus, error) {
 	return a.svc.StartEngine(ctx)
 }
 
-// StopEngine stops the OS interception driver.
 func (a *App) StopEngine() (driver.EngineStatus, error) {
 	if err := a.ready(); err != nil {
 		return driver.EngineStatus{}, err
@@ -269,7 +241,6 @@ func (a *App) StopEngine() (driver.EngineStatus, error) {
 	return a.svc.StopEngine()
 }
 
-// SetEngineEnabled toggles the master interception switch.
 func (a *App) SetEngineEnabled(enabled bool) (driver.EngineStatus, error) {
 	if err := a.ready(); err != nil {
 		return driver.EngineStatus{}, err
@@ -277,7 +248,6 @@ func (a *App) SetEngineEnabled(enabled bool) (driver.EngineStatus, error) {
 	return a.svc.SetEngineEnabled(enabled)
 }
 
-// RetryProfileSync pushes the saved profile again without creating another rule.
 func (a *App) RetryProfileSync() (driver.EngineStatus, error) {
 	if err := a.ready(); err != nil {
 		return driver.EngineStatus{}, err
@@ -285,7 +255,6 @@ func (a *App) RetryProfileSync() (driver.EngineStatus, error) {
 	return a.svc.RetryProfileSync()
 }
 
-// Status returns the current OS driver status.
 func (a *App) Status() driver.EngineStatus {
 	if err := a.ready(); err != nil {
 		return driver.EngineStatus{State: driver.StateError, Message: err.Error()}
@@ -293,7 +262,6 @@ func (a *App) Status() driver.EngineStatus {
 	return a.svc.Status()
 }
 
-// UpdateOptions updates profile-level runtime options.
 func (a *App) UpdateOptions(trafficLogging, dnsViaProxy, logEveryConn, autoClearLogs bool) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -301,7 +269,6 @@ func (a *App) UpdateOptions(trafficLogging, dnsViaProxy, logEveryConn, autoClear
 	return a.svc.UpdateOptions(trafficLogging, dnsViaProxy, logEveryConn, autoClearLogs)
 }
 
-// SaveLogFilters saves the active profile's log filters.
 func (a *App) SaveLogFilters(filters []pbprofile.LogFilter) (pbprofile.Profile, error) {
 	if err := a.ready(); err != nil {
 		return pbprofile.Profile{}, err
@@ -309,7 +276,6 @@ func (a *App) SaveLogFilters(filters []pbprofile.LogFilter) (pbprofile.Profile, 
 	return a.svc.SaveLogFilters(filters)
 }
 
-// GetFlows returns up to limit live + recently closed flows.
 func (a *App) GetFlows(limit int) ([]flows.Flow, error) {
 	if err := a.ready(); err != nil {
 		return nil, err
@@ -317,7 +283,6 @@ func (a *App) GetFlows(limit int) ([]flows.Flow, error) {
 	return a.svc.GetFlows(limit)
 }
 
-// ClearClosedFlows removes closed flows from the live flow table.
 func (a *App) ClearClosedFlows() int {
 	if err := a.ready(); err != nil {
 		return 0
@@ -325,7 +290,6 @@ func (a *App) ClearClosedFlows() int {
 	return a.svc.ClearClosedFlows()
 }
 
-// GetConnectionLogs returns up to limit connection log entries.
 func (a *App) GetConnectionLogs(limit int) ([]flows.ConnectionLogEntry, error) {
 	if err := a.ready(); err != nil {
 		return nil, err
@@ -333,14 +297,12 @@ func (a *App) GetConnectionLogs(limit int) ([]flows.ConnectionLogEntry, error) {
 	return a.svc.GetConnectionLogs(limit)
 }
 
-// ClearConnectionLogs clears the connection log buffer.
 func (a *App) ClearConnectionLogs() {
 	if a.svc != nil {
 		a.svc.ClearConnectionLogs()
 	}
 }
 
-// GetActivityLogs returns up to limit activity log entries.
 func (a *App) GetActivityLogs(limit int) ([]flows.ActivityLogEntry, error) {
 	if err := a.ready(); err != nil {
 		return nil, err
@@ -348,14 +310,12 @@ func (a *App) GetActivityLogs(limit int) ([]flows.ActivityLogEntry, error) {
 	return a.svc.GetActivityLogs(limit)
 }
 
-// ClearActivityLogs clears the activity log buffer.
 func (a *App) ClearActivityLogs() {
 	if a.svc != nil {
 		a.svc.ClearActivityLogs()
 	}
 }
 
-// PickProcessExecutable opens a native file dialog so the user can choose an application or executable for a rule.
 func (a *App) PickProcessExecutable() (string, error) {
 	if a.ctx == nil {
 		return "", nil
@@ -365,7 +325,6 @@ func (a *App) PickProcessExecutable() (string, error) {
 	})
 }
 
-// CheckForUpdates retrieves the latest release info from the update manifest.
 func (a *App) CheckForUpdates() (update.ReleaseInfo, error) {
 	ctx := context.Background()
 	if a.ctx != nil {
@@ -374,8 +333,6 @@ func (a *App) CheckForUpdates() (update.ReleaseInfo, error) {
 	return update.CheckForUpdates(ctx, "")
 }
 
-// InstallUpdate downloads, verifies, and installs the newest release, then quits
-// so the OS installer/relauncher can start the updated version.
 func (a *App) InstallUpdate() error {
 	if err := a.ready(); err != nil {
 		return err
@@ -413,8 +370,6 @@ func (a *App) InstallUpdate() error {
 	return nil
 }
 
-// SetCompactMode resizes the native window between compact phone-sized mode (336x620) and full desktop mode (1080x680),
-// preserving and restoring the user's preferred screen coordinates for each mode.
 func (a *App) SetCompactMode(compact bool, alwaysOnTop bool) {
 	if a.ctx == nil {
 		return

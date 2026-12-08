@@ -13,23 +13,21 @@ import (
 	"time"
 )
 
-// ProcessInfo describes the local process that initiated an inbound proxy connection.
 type ProcessInfo struct {
 	PID  int
 	Name string
 	Path string
 }
 
-// ProcessResolverFunc resolves a client socket address to its owning local process.
 type ProcessResolverFunc func(clientAddr net.Addr) ProcessInfo
 
 type pidResolver struct {
 	mu       sync.Mutex
 	pidCache map[int]ProcessInfo
 	snap     string
-	snapAt   time.Time                            // when the netstat that produced snap started
-	inflight chan struct{}                        // non-nil while a netstat runs
-	run      func(args ...string) ([]byte, error) // exec.Command in prod, fake in tests
+	snapAt   time.Time
+	inflight chan struct{}
+	run      func(args ...string) ([]byte, error)
 }
 
 func newPIDResolver() *pidResolver {
@@ -39,7 +37,6 @@ func newPIDResolver() *pidResolver {
 	}
 }
 
-// snapshotSince returns a netstat snapshot whose run started at or after t.
 func (r *pidResolver) snapshotSince(t time.Time, args ...string) string {
 	for {
 		r.mu.Lock()
@@ -103,7 +100,6 @@ func parseDarwinNetstatPort(output string, srcPort uint16) (int, string) {
 			continue
 		}
 		fields := strings.Fields(line)
-		// tcp4 0 0 127.0.0.1.58942 127.0.0.1.10800 ESTABLISHED rx tx rhi shi process:pid ...
 		if len(fields) < 11 {
 			continue
 		}
@@ -111,8 +107,6 @@ func parseDarwinNetstatPort(output string, srcPort uint16) (int, string) {
 		if !strings.HasSuffix(localAddr, portSuffix) {
 			continue
 		}
-		// Find the token containing "<name>:<pid>" after the 4 numeric buffer columns (fields[6..9]).
-		// Process names can contain spaces (e.g., "Google Chrome He:752"), so scan from index 10 onwards.
 		for i := 10; i < len(fields); i++ {
 			tok := fields[i]
 			colon := strings.LastIndexByte(tok, ':')
@@ -161,7 +155,6 @@ func (r *pidResolver) resolveDarwinPID(pid int, fallbackName string) ProcessInfo
 }
 
 func friendlyProcessName(fullPath, fallback string) string {
-	// Extract macOS bundle name if inside FirstName.app/Contents/...
 	if idx := strings.Index(fullPath, ".app/"); idx > 0 {
 		prefix := fullPath[:idx]
 		if slash := strings.LastIndexByte(prefix, '/'); slash >= 0 {
@@ -183,7 +176,6 @@ func parseWindowsNetstatPort(output string, srcPort uint16) int {
 			continue
 		}
 		fields := strings.Fields(line)
-		// TCP 127.0.0.1:58942 127.0.0.1:10800 ESTABLISHED 1234
 		if len(fields) < 5 {
 			continue
 		}
@@ -208,7 +200,6 @@ func (r *pidResolver) resolveWindowsPID(pid int) ProcessInfo {
 	info := ProcessInfo{PID: pid, Name: "unknown"}
 	if out, err := exec.Command("tasklist", "/FI", "PID eq "+strconv.Itoa(pid), "/FO", "CSV", "/NH").Output(); err == nil {
 		line := strings.TrimSpace(string(out))
-		// "chrome.exe","1234","Console","1","120,000 K"
 		if strings.HasPrefix(line, `"`) {
 			if end := strings.Index(line[1:], `"`); end > 0 {
 				info.Name = line[1 : 1+end]

@@ -92,7 +92,6 @@ export function ProxiesPage({
           const report = await onTestProxy(target)
           if (report) setResults((prev) => ({ ...prev, [target.id]: report }))
         } catch {
-          // Proxy is saved; check error is already surfaced by onTestProxy toast.
         } finally {
           setChecking('')
         }
@@ -121,7 +120,6 @@ export function ProxiesPage({
             reports.push(report)
           }
         } catch {
-          // Individual check error already handled by caller/toast
         }
       }
     })

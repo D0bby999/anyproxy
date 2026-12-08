@@ -81,7 +81,6 @@ func TestBuildTraySnapshot(t *testing.T) {
 		t.Fatalf("unexpected profiles: active=%q list=%v", snap.ActiveProfile, snap.Profiles)
 	}
 
-	// Unknown DefaultProxyID falls back cleanly to Direct
 	prof.DefaultProxyID = "missing"
 	snap2 := buildTraySnapshot(driver.EngineStatus{State: driver.StateStopped}, "", &prof, nil, false)
 	if snap2.ListenAddr != defaultTrayListenAddr || snap2.ActiveProxyText != "Direct" || snap2.DefaultProxyID != "" {
@@ -109,8 +108,6 @@ func TestShutdownStopsServiceOnce(t *testing.T) {
 	}
 
 	if goruntime.GOOS == "darwin" {
-		// On macOS, window close uses HideWindowOnClose; beforeClose is reserved for Quit and
-		// must return false without tearing down the service before OnShutdown runs.
 		if app.beforeClose(context.Background()) {
 			t.Fatal("beforeClose must not prevent quit")
 		}

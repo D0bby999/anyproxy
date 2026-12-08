@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package netproxy implements SOCKS5 (TCP + UDP ASSOCIATE) and HTTP/HTTPS CONNECT
-// upstream dialing, bidirectional stream piping with live byte counters, and
-// the 5-step diagnostic Proxy Checker.
 package netproxy
 
 import (
@@ -36,11 +33,10 @@ var (
 	ErrUnsupportedScheme = errors.New("unsupported proxy protocol")
 )
 
-// Upstream describes a configured SOCKS5, HTTP, or HTTPS proxy server.
 type Upstream struct {
 	ID                string
 	Name              string
-	Type              string // "SOCKS5" | "HTTP" | "HTTPS"
+	Type              string
 	Host              string
 	Port              int
 	Username          string
@@ -49,12 +45,10 @@ type Upstream struct {
 	tlsRootCAs        *x509.CertPool
 }
 
-// Addr returns host:port formatted for net.Dial.
 func (u Upstream) Addr() string {
 	return net.JoinHostPort(u.Host, strconv.Itoa(u.Port))
 }
 
-// NormalizedType returns "SOCKS5", "HTTP", or "HTTPS".
 func (u Upstream) NormalizedType() string {
 	switch strings.ToUpper(strings.TrimSpace(u.Type)) {
 	case "HTTP":
@@ -66,7 +60,6 @@ func (u Upstream) NormalizedType() string {
 	}
 }
 
-// TargetHost chooses the destination host sent to the upstream proxy based on SendDomainToProxy.
 func (u Upstream) TargetHost(destIP, destDomain string) string {
 	if u.SendDomainToProxy && strings.TrimSpace(destDomain) != "" {
 		return strings.TrimSuffix(strings.TrimSpace(destDomain), ".")
@@ -77,7 +70,6 @@ func (u Upstream) TargetHost(destIP, destDomain string) string {
 	return strings.TrimSuffix(strings.TrimSpace(destDomain), ".")
 }
 
-// Redacted returns a log-safe representation without password.
 func (u Upstream) Redacted() string {
 	scheme := strings.ToLower(u.NormalizedType())
 	user := ""
@@ -94,7 +86,6 @@ func (u Upstream) basicAuth() string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(u.Username+":"+u.Password))
 }
 
-// bufConn preserves bytes buffered during the proxy handshake (e.g. server-first protocols like SSH/SMTP).
 type bufConn struct {
 	net.Conn
 	r *bufio.Reader
@@ -111,8 +102,6 @@ func (c *bufConn) CloseWrite() error {
 	return nil
 }
 
-// HandshakeLimiter caps concurrent in-flight handshakes per upstream proxy
-// so a stalled proxy does not starve healthy proxies.
 type HandshakeLimiter struct {
 	mu   sync.Mutex
 	sems map[string]chan struct{}
@@ -139,8 +128,6 @@ func (l *HandshakeLimiter) acquire(ctx context.Context, key string) (func(), err
 	}
 }
 
-// DialTCP opens a proxied TCP connection to (destIP/destDomain):destPort through u.
-// If the proxy handshake fails, it returns an error immediately and never falls back to direct.
 func (u Upstream) DialTCP(ctx context.Context, destIP, destDomain string, destPort uint16) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
@@ -184,7 +171,7 @@ func (u Upstream) dialSOCKS5TCP(ctx context.Context, targetHost string, destPort
 		return nil, err
 	}
 
-	req, err := buildSOCKS5Request(0x01, targetHost, destPort) // CMD = 0x01 (CONNECT)
+	req, err := buildSOCKS5Request(0x01, targetHost, destPort)
 	if err != nil {
 		_ = c.Close()
 		return nil, err
@@ -267,7 +254,6 @@ func (u Upstream) dialHTTPConnect(ctx context.Context, targetHost string, destPo
 	return &bufConn{Conn: c, r: br}, nil
 }
 
-// socks5Authenticate negotiates RFC 1928 method selection and optional RFC 1929 username/password auth.
 func socks5Authenticate(w io.Writer, r io.Reader, username, password string) error {
 	hasAuth := username != "" || password != ""
 	var greeting []byte
@@ -318,7 +304,6 @@ func socks5Authenticate(w io.Writer, r io.Reader, username, password string) err
 	}
 }
 
-// buildSOCKS5Address encodes host:port into [ATYP][ADDR][PORT].
 func buildSOCKS5Address(host string, port uint16) ([]byte, error) {
 	var out []byte
 	if addr, err := netip.ParseAddr(host); err == nil {
@@ -363,7 +348,6 @@ func buildSOCKS5Request(cmd byte, host string, port uint16) ([]byte, error) {
 	return req, nil
 }
 
-// readSOCKS5Reply reads the exact RFC 1928 reply frame without consuming any subsequent payload bytes.
 func readSOCKS5Reply(r io.Reader) (bindHost string, bindPort uint16, err error) {
 	var hdr [4]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil {
@@ -377,19 +361,19 @@ func readSOCKS5Reply(r io.Reader) (bindHost string, bindPort uint16, err error) 
 	}
 
 	switch hdr[3] {
-	case 0x01: // IPv4
+	case 0x01:
 		var ip [4]byte
 		if _, err := io.ReadFull(r, ip[:]); err != nil {
 			return "", 0, err
 		}
 		bindHost = net.IP(ip[:]).String()
-	case 0x04: // IPv6
+	case 0x04:
 		var ip [16]byte
 		if _, err := io.ReadFull(r, ip[:]); err != nil {
 			return "", 0, err
 		}
 		bindHost = net.IP(ip[:]).String()
-	case 0x03: // Domain
+	case 0x03:
 		var dlen [1]byte
 		if _, err := io.ReadFull(r, dlen[:]); err != nil {
 			return "", 0, err

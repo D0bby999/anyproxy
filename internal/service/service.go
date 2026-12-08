@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package service coordinates SQLite profile persistence, the encrypted secrets
-// vault, the rule & DNS engines, the 5-step proxy checker, and the OS interception driver.
 package service
 
 import (
@@ -37,13 +35,11 @@ func validateProfileName(name string) error {
 	return pbprofile.ValidateProfile(&p)
 }
 
-// ProfileListSummary lists all saved profile names and the active profile name.
 type ProfileListSummary struct {
 	Names  []string `json:"names"`
 	Active string   `json:"active"`
 }
 
-// Service is the central application controller shared by the Wails GUI and headless CLI.
 type Service struct {
 	mu         sync.Mutex
 	store      *store.Store
@@ -57,9 +53,9 @@ type Service struct {
 	onEvent    func(topic string, payload any)
 
 	lifecycleMu     sync.Mutex
-	needsDriverStop bool // only this instance may undo its own start, except during explicit crash recovery
+	needsDriverStop bool
 
-	applyMu      sync.Mutex // serialize reads and pushes so an older profile cannot land after a newer one
+	applyMu      sync.Mutex
 	applyPending atomic.Bool
 
 	healthMu     sync.Mutex
@@ -70,12 +66,10 @@ type Service struct {
 	healthWg     sync.WaitGroup
 }
 
-// New creates a Service backed by store, vault, and driver using the default inbound listen address.
 func New(st *store.Store, vault secrets.Store, drv driver.Driver) *Service {
 	return NewWithAddr(st, vault, drv, inbound.DefaultListenAddr)
 }
 
-// NewWithAddr creates a Service listening on listenAddr (useful for tests or custom bindings).
 func NewWithAddr(st *store.Store, vault secrets.Store, drv driver.Driver, listenAddr string) *Service {
 	if listenAddr == "" {
 		listenAddr = inbound.DefaultListenAddr
@@ -113,7 +107,6 @@ func NewWithAddr(st *store.Store, vault secrets.Store, drv driver.Driver, listen
 	return s
 }
 
-// SetEventEmitter registers a callback (such as Wails runtime.EventsEmit) for UI notifications.
 func (s *Service) SetEventEmitter(fn func(topic string, payload any)) {
 	s.mu.Lock()
 	s.onEvent = fn
@@ -131,7 +124,6 @@ func (s *Service) emit(topic string, payload any) {
 
 const settingSysProxyOn = "sysproxy_on"
 
-// Close stops the OS interception driver and closes the store.
 func (s *Service) Close() error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
@@ -146,7 +138,6 @@ func (s *Service) Close() error {
 	return err
 }
 
-// RecoverSystemProxy turns off a system proxy left on by a previous crash.
 func (s *Service) RecoverSystemProxy() {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
@@ -166,7 +157,6 @@ func (s *Service) RecoverSystemProxy() {
 	}
 }
 
-// InboundAddr returns the local forward proxy listening endpoint (e.g. "127.0.0.1:10800").
 func (s *Service) InboundAddr() string {
 	if s.inbound != nil {
 		return s.inbound.ListenAddr()
@@ -174,19 +164,14 @@ func (s *Service) InboundAddr() string {
 	return ""
 }
 
-// DNS returns the shared DNS cache store.
 func (s *Service) DNS() *dnsmap.Store { return s.dns }
 
-// Tracker returns the shared live flow tracker.
 func (s *Service) Tracker() *flows.Tracker { return s.tracker }
 
-// Logs returns the shared connection and activity log manager.
 func (s *Service) Logs() *flows.LogManager { return s.logs }
 
-// Driver returns the active OS interception driver.
 func (s *Service) Driver() driver.Driver { return s.drv }
 
-// ListProfiles returns all profile names and the active profile name.
 func (s *Service) ListProfiles() (ProfileListSummary, error) {
 	names, active, err := s.store.ListProfileNames()
 	if err != nil {
@@ -195,7 +180,6 @@ func (s *Service) ListProfiles() (ProfileListSummary, error) {
 	return ProfileListSummary{Names: names, Active: active}, nil
 }
 
-// ActiveProfile returns the currently active profile.
 func (s *Service) ActiveProfile() (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -205,7 +189,6 @@ func (s *Service) ActiveProfile() (pbprofile.Profile, error) {
 	return p, nil
 }
 
-// SwitchProfile activates the named profile and synchronizes its rules and proxies to the OS driver.
 func (s *Service) SwitchProfile(name string) (pbprofile.Profile, error) {
 	if err := s.store.SetActiveProfile(name); err != nil {
 		return pbprofile.Profile{}, err
@@ -220,7 +203,6 @@ func (s *Service) SwitchProfile(name string) (pbprofile.Profile, error) {
 	return p, err
 }
 
-// CreateProfile creates a new empty profile and makes it active.
 func (s *Service) CreateProfile(name string) (pbprofile.Profile, error) {
 	name = strings.TrimSpace(name)
 	if err := validateProfileName(name); err != nil {
@@ -241,7 +223,6 @@ func (s *Service) CreateProfile(name string) (pbprofile.Profile, error) {
 	return saved, nil
 }
 
-// DuplicateProfile clones srcName into newName (including proxy passwords in the vault) and activates it.
 func (s *Service) DuplicateProfile(srcName, newName string) (pbprofile.Profile, error) {
 	newName = strings.TrimSpace(newName)
 	if err := validateProfileName(newName); err != nil {
@@ -279,7 +260,6 @@ func (s *Service) DuplicateProfile(srcName, newName string) (pbprofile.Profile, 
 	return saved, nil
 }
 
-// RenameProfile renames oldName to newName.
 func (s *Service) RenameProfile(oldName, newName string) (pbprofile.Profile, error) {
 	newName = strings.TrimSpace(newName)
 	if err := validateProfileName(newName); err != nil {
@@ -293,7 +273,6 @@ func (s *Service) RenameProfile(oldName, newName string) (pbprofile.Profile, err
 	return p, err
 }
 
-// DeleteProfile deletes name and returns the newly active profile.
 func (s *Service) DeleteProfile(name string) (pbprofile.Profile, error) {
 	prof, err := s.store.GetProfileByName(name)
 	if err != nil {
@@ -313,13 +292,11 @@ func (s *Service) DeleteProfile(name string) (pbprofile.Profile, error) {
 	return p, err
 }
 
-// ImportProfileJSON parses a .pbprofile JSON document, stores its passwords in the vault, and saves it.
 func (s *Service) ImportProfileJSON(raw []byte, makeActive bool) (pbprofile.Profile, error) {
 	parsed, err := pbprofile.ParseProfile(bytes.NewReader(raw))
 	if err != nil {
 		return pbprofile.Profile{}, err
 	}
-	// Map original proxy index passwords after SaveProfile assigns final UUIDs
 	passwordsByIdx := make([]string, len(parsed.Proxies))
 	for i := range parsed.Proxies {
 		passwordsByIdx[i] = parsed.Proxies[i].Password
@@ -345,7 +322,6 @@ func (s *Service) ImportProfileJSON(raw []byte, makeActive bool) (pbprofile.Prof
 	return saved, nil
 }
 
-// ExportProfileJSON serializes the named profile (or active profile if name is empty) as a .pbprofile JSON document.
 func (s *Service) ExportProfileJSON(name string, includePasswords bool) ([]byte, error) {
 	var p pbprofile.Profile
 	var err error
@@ -363,7 +339,6 @@ func (s *Service) ExportProfileJSON(name string, includePasswords bool) ([]byte,
 	return pbprofile.MarshalProfile(p)
 }
 
-// SaveProxy adds or updates a ProxyConfig in the active profile.
 func (s *Service) SaveProxy(px pbprofile.ProxyConfig) (pbprofile.Profile, error) {
 	px.Type = pbprofile.ProxyType(strings.ToUpper(strings.TrimSpace(string(px.Type))))
 	p, err := s.store.ActiveProfile()
@@ -440,7 +415,6 @@ func (s *Service) SaveProxy(px pbprofile.ProxyConfig) (pbprofile.Profile, error)
 	return saved, nil
 }
 
-// DeleteProxy removes proxyID from the active profile and deletes its password from the vault.
 func (s *Service) DeleteProxy(proxyID string) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -461,7 +435,6 @@ func (s *Service) DeleteProxy(proxyID string) (pbprofile.Profile, error) {
 	}
 	for i := range p.Rules {
 		if p.Rules[i].ProxyConfigID == proxyID {
-			// fall back to the default proxy instead of freezing the new one
 			p.Rules[i].ProxyConfigID = ""
 		}
 	}
@@ -478,7 +451,6 @@ func (s *Service) DeleteProxy(proxyID string) (pbprofile.Profile, error) {
 	return saved, nil
 }
 
-// SetDefaultProxy marks proxyID as the default proxy on the active profile (empty clears to Direct).
 func (s *Service) SetDefaultProxy(proxyID string) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -508,7 +480,6 @@ func (s *Service) SetDefaultProxy(proxyID string) (pbprofile.Profile, error) {
 	return saved, nil
 }
 
-// TestProxy runs the 5-step Proxy Checker against proxyID (streaming each step via emit and Wails events).
 func (s *Service) TestProxy(ctx context.Context, proxyID, targetHost string, targetPort uint16, emit func(netproxy.CheckStep)) (netproxy.CheckReport, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -594,7 +565,6 @@ func (s *Service) TestProxy(ctx context.Context, proxyID, targetHost string, tar
 	return report, nil
 }
 
-// SaveRule validates and adds or updates a ProxyRule in the active profile.
 func (s *Service) SaveRule(r pbprofile.ProxyRule) (pbprofile.Profile, error) {
 	r.Protocol = pbprofile.RuleProtocol(strings.ToUpper(string(r.Protocol)))
 	r.Action = pbprofile.RuleAction(strings.ToUpper(string(r.Action)))
@@ -632,9 +602,6 @@ func (s *Service) SaveRule(r pbprofile.ProxyRule) (pbprofile.Profile, error) {
 	if err != nil {
 		return pbprofile.Profile{}, err
 	}
-	// an empty ProxyConfigID means "whatever the default proxy is" and is
-	// resolved by the drivers at push time. pinning it here froze the choice,
-	// so switching the default proxy left the rule on the old one.
 
 	if r.ID == "" {
 		r.ID = uuid.NewString()
@@ -666,7 +633,6 @@ func (s *Service) SaveRule(r pbprofile.ProxyRule) (pbprofile.Profile, error) {
 	return saved, nil
 }
 
-// DeleteRule removes ruleID from the active profile.
 func (s *Service) DeleteRule(ruleID string) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -689,7 +655,6 @@ func (s *Service) DeleteRule(ruleID string) (pbprofile.Profile, error) {
 	return saved, nil
 }
 
-// ToggleRule enables or disables ruleID in the active profile.
 func (s *Service) ToggleRule(ruleID string, enabled bool) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -711,7 +676,6 @@ func (s *Service) ToggleRule(ruleID string, enabled bool) (pbprofile.Profile, er
 	return saved, nil
 }
 
-// MoveRule moves ruleID up (delta < 0) or down (delta > 0) in priority order.
 func (s *Service) MoveRule(ruleID string, delta int) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -743,7 +707,6 @@ func (s *Service) MoveRule(ruleID string, delta int) (pbprofile.Profile, error) 
 	return saved, nil
 }
 
-// CloneRule duplicates ruleID directly below the original rule.
 func (s *Service) CloneRule(ruleID string) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -774,7 +737,6 @@ func (s *Service) CloneRule(ruleID string) (pbprofile.Profile, error) {
 	return pbprofile.Profile{}, errors.New("rule not found")
 }
 
-// ImportRulesJSON parses a standalone rules JSON array and appends the rules to the active profile.
 func (s *Service) ImportRulesJSON(raw []byte) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -799,7 +761,6 @@ func (s *Service) ImportRulesJSON(raw []byte) (pbprofile.Profile, error) {
 	return saved, nil
 }
 
-// ExportRulesJSON serializes the selected ruleIDs (or all rules in the active profile if empty).
 func (s *Service) ExportRulesJSON(ruleIDs []string) ([]byte, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -821,7 +782,6 @@ func (s *Service) ExportRulesJSON(ruleIDs []string) ([]byte, error) {
 	return pbprofile.MarshalRulesJSON(selected)
 }
 
-// StartEngine activates the OS interception driver and syncs the active profile.
 func (s *Service) StartEngine(ctx context.Context) (driver.EngineStatus, error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
@@ -831,7 +791,7 @@ func (s *Service) StartEngine(ctx context.Context) (driver.EngineStatus, error) 
 	if err := s.syncActiveProfileToDriver(); err != nil {
 		return s.Status(), err
 	}
-	s.needsDriverStop = true // even a failed start can require partial setup to be undone
+	s.needsDriverStop = true
 	if err := s.drv.Start(ctx); err != nil {
 		return s.Status(), err
 	}
@@ -844,7 +804,6 @@ func (s *Service) StartEngine(ctx context.Context) (driver.EngineStatus, error) 
 	return st, nil
 }
 
-// StopEngine stops interception and wipes in-memory proxy credentials in the driver.
 func (s *Service) StopEngine() (driver.EngineStatus, error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
@@ -855,8 +814,6 @@ func (s *Service) StopEngine() (driver.EngineStatus, error) {
 	return st, err
 }
 
-// stopOwnedDriver is called with lifecycleMu held. Read-only CLI processes
-// must not turn off OS proxy settings or overwrite another process's state file.
 func (s *Service) stopOwnedDriver() error {
 	if !s.needsDriverStop {
 		return nil
@@ -871,7 +828,6 @@ func (s *Service) stopOwnedDriver() error {
 	return nil
 }
 
-// SetEngineEnabled toggles the master pause/resume switch.
 func (s *Service) SetEngineEnabled(enabled bool) (driver.EngineStatus, error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
@@ -884,7 +840,6 @@ func (s *Service) SetEngineEnabled(enabled bool) (driver.EngineStatus, error) {
 	return st, err
 }
 
-// Status returns the current OS driver status.
 func (s *Service) Status() driver.EngineStatus {
 	st := s.drv.Status()
 	st.ProfileApplyPending = s.applyPending.Load()
@@ -895,7 +850,6 @@ func (s *Service) Status() driver.EngineStatus {
 	return st
 }
 
-// UpdateOptions updates profile-level runtime options (traffic logging, DNS via proxy, log every connection, auto-clear).
 func (s *Service) UpdateOptions(trafficLogging, dnsViaProxy, logEveryConn, autoClearLogs bool) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -916,7 +870,6 @@ func (s *Service) UpdateOptions(trafficLogging, dnsViaProxy, logEveryConn, autoC
 	return saved, nil
 }
 
-// SaveLogFilters replaces the active profile's LogFilters and syncs them to the log manager.
 func (s *Service) SaveLogFilters(filters []pbprofile.LogFilter) (pbprofile.Profile, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -933,37 +886,30 @@ func (s *Service) SaveLogFilters(filters []pbprofile.LogFilter) (pbprofile.Profi
 	return saved, nil
 }
 
-// GetFlows returns up to limit live + recently closed flows.
 func (s *Service) GetFlows(limit int) ([]flows.Flow, error) {
 	return s.drv.GetFlows(limit)
 }
 
-// ClearClosedFlows removes closed flows from the live flow table.
 func (s *Service) ClearClosedFlows() int {
 	return s.drv.ClearClosedFlows()
 }
 
-// GetConnectionLogs returns up to limit connection log entries.
 func (s *Service) GetConnectionLogs(limit int) ([]flows.ConnectionLogEntry, error) {
 	return s.logs.ConnectionLogs(limit), nil
 }
 
-// ClearConnectionLogs clears the connection log buffer.
 func (s *Service) ClearConnectionLogs() {
 	s.logs.ClearConnectionLogs()
 }
 
-// GetActivityLogs returns up to limit activity log entries.
 func (s *Service) GetActivityLogs(limit int) ([]flows.ActivityLogEntry, error) {
 	return s.logs.ActivityLogs(limit), nil
 }
 
-// ClearActivityLogs clears the activity log buffer.
 func (s *Service) ClearActivityLogs() {
 	s.logs.ClearActivityLogs()
 }
 
-// RetryProfileSync reapplies the current saved configuration without rewriting it.
 func (s *Service) RetryProfileSync() (driver.EngineStatus, error) {
 	err := s.syncActiveProfileToDriver()
 	return s.Status(), err
@@ -987,8 +933,6 @@ func (s *Service) applyActiveProfile() error {
 		return err
 	}
 	s.hydratePasswords(&p)
-	// Keep p.DefaultProxyID as the fallback route so "" stays Direct; only
-	// resolve empty ProxyConfigID on explicit PROXY rules when Default is Direct.
 	syncedRules := p.Rules
 	if p.DefaultProxyID == "" {
 		if ruleProxyID := effectiveDefaultProxyID(p); ruleProxyID != "" {
@@ -1013,9 +957,6 @@ func (s *Service) applyActiveProfile() error {
 	})
 }
 
-// effectiveDefaultProxyID is the proxy a rule with no proxy id routes through.
-// The profile default wins; without one the first proxy is the fallback, which
-// is what "Default proxy" meant before the rules were late-bound.
 func effectiveDefaultProxyID(p pbprofile.Profile) string {
 	if p.DefaultProxyID != "" {
 		return p.DefaultProxyID

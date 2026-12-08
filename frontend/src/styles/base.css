@@ -55,7 +55,6 @@ input, textarea { caret-color: var(--accent); }
 .spacer { flex: 1; min-width: 0; }
 .row { display: flex; align-items: center; gap: 8px; }
 
-/* Buttons & Icon buttons (AnyProfile pattern) */
 .btn, .iconbtn {
   display: inline-flex;
   align-items: center;
@@ -151,7 +150,6 @@ input, textarea { caret-color: var(--accent); }
 .btn.sm { height: 26px; padding: 0 8px; font-size: var(--t-xs); border-radius: var(--r-sm); }
 .btn.block { width: 100%; }
 
-/* Segmented control (AnyProfile pattern) */
 .seg {
   display: inline-flex;
   padding: 3px;
@@ -183,7 +181,6 @@ input, textarea { caret-color: var(--accent); }
 }
 .seg button[aria-pressed="true"]:hover { box-shadow: var(--sh-ctl-hover); }
 
-/* Form inputs */
 .field {
   display: flex;
   flex-direction: column;
@@ -229,7 +226,6 @@ textarea, textarea.input {
   line-height: 1.5;
 }
 
-/* Badges / Chips (AnyProfile .chip with .dot) */
 .chip {
   display: inline-flex;
   align-items: center;

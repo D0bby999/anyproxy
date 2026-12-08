@@ -38,7 +38,6 @@ func TestParseMacPBTestProfile(t *testing.T) {
 		t.Fatalf("rule 9 hosts/domains = %q / %q", prof.Rules[9].TargetHosts, prof.Rules[9].TargetDomains)
 	}
 
-	// Round-trip marshal & re-parse
 	marshaled, err := MarshalProfile(prof)
 	if err != nil {
 		t.Fatalf("MarshalProfile: %v", err)
@@ -160,8 +159,6 @@ func TestHTTPSProxyRoundTripAndValidation(t *testing.T) {
 	}
 }
 
-// a rule that says "use the default proxy" must survive a round-trip without
-// being frozen to whichever proxy was default at export time
 func TestDefaultProxyRuleStaysLateBoundAfterRoundTrip(t *testing.T) {
 	prof := Profile{
 		Name:           "late-bind",

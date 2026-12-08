@@ -40,7 +40,6 @@ function groupAppTokens(tokens: string[]): AppChipGroup[] {
     if (consumed.has(i)) continue
     const tok = tokens[i]
 
-    // 1. Match a known multi-token preset starting at or containing this token, preserving insertion order.
     let matchedPreset = false
     for (const preset of QUICK_APP_PRESETS) {
       const pTokens = parseAppTokens(preset.value)
@@ -62,7 +61,6 @@ function groupAppTokens(tokens: string[]): AppChipGroup[] {
     }
     if (matchedPreset) continue
 
-    // 2. Collapse */AppName.app/* (+ optional AppName*) into one clean AppName chip.
     const appBundle = tok.match(/^\*\/([^/\\]+)\.app\/\*$/i)
     if (appBundle && appBundle[1]) {
       const appName = appBundle[1]
@@ -501,8 +499,6 @@ export function RulesPage({
         (r.targetPorts || '*').trim() === '*' &&
         r.protocol.toLowerCase() === 'both'
     )
-    // "Only these apps" -> Proxy targeting the same proxy as Default Route is a no-op
-    // unless Default Route is switched to Direct; pin the rule's proxy so it stays active.
     const shouldSwitchDefaultToDirect =
       !hasCatchAllRule &&
       effectiveMode === 'include' &&

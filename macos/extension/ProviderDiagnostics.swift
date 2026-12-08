@@ -2,12 +2,6 @@ import Foundation
 import NetworkExtension
 import os.log
 
-// Why the extension started or stopped, written where it can be found afterwards.
-//
-// The extension used to log nothing about its own life cycle, so when macOS started it and stopped it
-// again within milliseconds (issue #282) there was no way to tell why. Every line goes to the unified
-// log (Console.app, or `log show --predicate 'subsystem == "dev.anyproxy.app.extension"'`).
-// Never put credentials, host names or other traffic details in a message here.
 enum ProviderDiagnostics {
     private static let osLog = OSLog(subsystem: "dev.anyproxy.app.extension", category: "provider")
 
@@ -15,8 +9,6 @@ enum ProviderDiagnostics {
         os_log("%{public}@", log: osLog, type: error ? .error : .default, message)
     }
 
-    // NEProviderStopReason, spelled out. The raw values are used so a reason newer than this build
-    // still prints its number.
     private static let reasons: [Int: String] = [
         0: "none",
         1: "stopped by the user",

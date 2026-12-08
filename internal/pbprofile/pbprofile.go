@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package pbprofile parses and serializes ProxyBridge .pbprofile files (both
-// Windows/Linux PascalCase and macOS camelCase layouts) and standalone rule
-// JSON arrays.
 package pbprofile
 
 import (
@@ -17,7 +14,7 @@ import (
 )
 
 const (
-	MaxFileBytes = 4 << 20 // 4 MiB limit from upstream Linux/Windows
+	MaxFileBytes = 4 << 20
 	MaxProxies   = 256
 	MaxRules     = 4096
 )
@@ -54,7 +51,7 @@ type ProxyConfig struct {
 	Host              string    `json:"host"`
 	Port              int       `json:"port"`
 	Username          string    `json:"username,omitempty"`
-	Password          string    `json:"password,omitempty"` // only populated in memory during import/export
+	Password          string    `json:"password,omitempty"`
 	SendDomainToProxy bool      `json:"sendDomainToProxy"`
 	Country           string    `json:"country,omitempty"`
 	ExitIP            string    `json:"exitIp,omitempty"`
@@ -83,7 +80,6 @@ type ProxyRule struct {
 	LocalhostViaProxy bool         `json:"localhostViaProxy"`
 }
 
-// CombinedHosts returns TargetHosts and TargetDomains joined by ';', without duplicates.
 func (r ProxyRule) CombinedHosts() string {
 	h := strings.TrimSpace(r.TargetHosts)
 	d := strings.TrimSpace(r.TargetDomains)
@@ -101,12 +97,12 @@ func (r ProxyRule) CombinedHosts() string {
 
 type LogFilter struct {
 	ID       string `json:"id"`
-	Mode     string `json:"mode"` // "INCLUDE" | "EXCLUDE"
+	Mode     string `json:"mode"`
 	Process  string `json:"process"`
 	Host     string `json:"host"`
 	Port     string `json:"port"`
-	Protocol string `json:"protocol"` // "ALL" | "TCP" | "UDP"
-	Action   string `json:"action"`   // "ALL" | "DIRECT" | "PROXY" | "BLOCK"
+	Protocol string `json:"protocol"`
+	Action   string `json:"action"`
 }
 
 type Profile struct {
@@ -157,14 +153,13 @@ func hasControlChars(s string, allowNewline bool) bool {
 	return false
 }
 
-// IsDomainToken reports whether a single host token is a domain name/glob rather than an IP/CIDR/range/wildcard.
 func IsDomainToken(tok string) bool {
 	tok = strings.TrimSpace(tok)
 	if tok == "" || tok == "*" {
 		return false
 	}
 	if strings.Contains(tok, ":") {
-		return false // IPv6 literal, range, CIDR, or prefix wildcard
+		return false
 	}
 	for i := 0; i < len(tok); i++ {
 		c := tok[i]
@@ -176,8 +171,6 @@ func IsDomainToken(tok string) bool {
 	return false
 }
 
-// SplitHostsAndDomains separates a combined host list into IP patterns and domain patterns
-// for Windows/Linux .pbprofile export compatibility.
 func SplitHostsAndDomains(combined, explicitDomains string) (hostsOut, domainsOut string) {
 	var ips, doms []string
 	seenDoms := map[string]bool{}
@@ -213,7 +206,6 @@ func SplitHostsAndDomains(combined, explicitDomains string) (hostsOut, domainsOu
 	return hostsOut, domainsOut
 }
 
-// ParseProfile reads either a Windows/Linux (.pbprofile PascalCase) or macOS (.pbprofile camelCase) JSON stream.
 func ParseProfile(r io.Reader) (Profile, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxFileBytes+1))
 	if err != nil {
@@ -382,8 +374,6 @@ func parseMacProfile(raw map[string]json.RawMessage) (Profile, error) {
 			act = ActionBlock
 		case "PROXY":
 			act = ActionProxy
-			// late-bound on purpose: an empty id means "the profile's default
-			// proxy", so changing the default also moves rules written as PROXY
 			proxyID = ""
 		default:
 			act = ActionProxy
@@ -552,8 +542,6 @@ func parseWinLinuxProfile(data []byte) (Profile, error) {
 		var proxyID string
 		if act == ActionProxy {
 			if rl.ProxyConfigId == 0 {
-				// 0 means "the default proxy" in .pbprofile. keep it late-bound
-				// so the rule follows DefaultProxyId instead of freezing it here
 				proxyID = ""
 			} else if mapped, ok := intToID[rl.ProxyConfigId]; ok {
 				proxyID = mapped
@@ -594,7 +582,6 @@ func parseWinLinuxProfile(data []byte) (Profile, error) {
 	return p, nil
 }
 
-// ValidateProfile enforces upstream ProxyBridge constraints across all platforms.
 func ValidateProfile(p *Profile) error {
 	if hasControlChars(p.Name, false) {
 		return errors.New("profile name contains control characters")
@@ -651,9 +638,6 @@ func ValidateProfile(p *Profile) error {
 	return nil
 }
 
-// MarshalProfile serializes a Profile into the cross-platform .pbprofile JSON format
-// (emitting both Windows/Linux PascalCase fields and macOS camelCase fields so any
-// upstream ProxyBridge app on Windows, macOS, or Linux can import the file directly).
 func MarshalProfile(p Profile) ([]byte, error) {
 	if err := ValidateProfile(&p); err != nil {
 		return nil, err
@@ -693,9 +677,6 @@ func MarshalProfile(p Profile) ([]byte, error) {
 		}
 		macProxies = append(macProxies, macPx)
 	}
-	// a rule with no ProxyConfigID means "the default proxy", so export the
-	// proxy the app would actually use as both the profile default and the
-	// action of those rules
 	effectiveDefaultID := p.DefaultProxyID
 	if effectiveDefaultID == "" && len(p.Proxies) > 0 {
 		effectiveDefaultID = p.Proxies[0].ID
@@ -713,9 +694,6 @@ func MarshalProfile(p Profile) ([]byte, error) {
 				macAct = rl.ProxyConfigID
 				cfgInt = idToInt[rl.ProxyConfigID]
 			} else {
-				// "use the default proxy" is spelled PROXY / 0 in .pbprofile.
-				// exporting a concrete id here would freeze the choice again on
-				// the way back in
 				macAct = string(ActionProxy)
 				cfgInt = 0
 			}
@@ -757,14 +735,13 @@ func MarshalProfile(p Profile) ([]byte, error) {
 		"FontZoom":                p.FontZoom,
 		"ProxyConfigs":            winProxies,
 		"ProxyRules":              winRules,
-		// macOS keys for universal import on macOS ProxyBridge as well:
-		"name":                  p.Name,
-		"trafficLoggingEnabled": p.TrafficLoggingEnabled,
-		"dnsEnabled":            p.DnsViaProxy,
-		"closeToMenuBar":        p.CloseToMenuBar,
-		"runAtStartup":          p.RunAtStartup,
-		"proxyConfigs":          macProxies,
-		"proxyRules":            macRules,
+		"name":                    p.Name,
+		"trafficLoggingEnabled":   p.TrafficLoggingEnabled,
+		"dnsEnabled":              p.DnsViaProxy,
+		"closeToMenuBar":          p.CloseToMenuBar,
+		"runAtStartup":            p.RunAtStartup,
+		"proxyConfigs":            macProxies,
+		"proxyRules":              macRules,
 	}
 	if len(p.LogFilters) > 0 {
 		filters := make([]map[string]any, 0, len(p.LogFilters))
@@ -783,7 +760,6 @@ func MarshalProfile(p Profile) ([]byte, error) {
 	return json.MarshalIndent(out, "", "  ")
 }
 
-// WriteProfileFile writes a .pbprofile file with owner-only 0600 permissions.
 func WriteProfileFile(path string, p Profile) error {
 	b, err := MarshalProfile(p)
 	if err != nil {
@@ -792,7 +768,6 @@ func WriteProfileFile(path string, p Profile) error {
 	return os.WriteFile(path, b, 0o600)
 }
 
-// ParseRulesJSON parses a standalone JSON array of rules (exported via Rules -> Export).
 func ParseRulesJSON(r io.Reader, defaultProxyID string) ([]ProxyRule, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxFileBytes+1))
 	if err != nil {
@@ -842,7 +817,6 @@ func ParseRulesJSON(r io.Reader, defaultProxyID string) ([]ProxyRule, error) {
 			act = ActionBlock
 		case "PROXY":
 			act = ActionProxy
-			// same late binding as the .pbprofile parser
 			proxyID = ""
 		default:
 			act = ActionProxy
@@ -866,7 +840,6 @@ func ParseRulesJSON(r io.Reader, defaultProxyID string) ([]ProxyRule, error) {
 	return out, nil
 }
 
-// MarshalRulesJSON exports rules in upstream rule-array JSON format.
 func MarshalRulesJSON(rules []ProxyRule) ([]byte, error) {
 	list := make([]map[string]any, 0, len(rules))
 	for _, rl := range rules {

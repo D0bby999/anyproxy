@@ -1,6 +1,5 @@
 #include "pb_internal.h"
 
-// Utilities: logging, string/IP helpers, token parsing, socket setup, base64.
 
 void log_message(const char *msg, ...)
 {
@@ -13,7 +12,6 @@ void log_message(const char *msg, ...)
     g_log_callback(buffer);
 }
 
-// Extract filename from full path  C:\path\chrome.exe  >> chrome.exe
 const char* extract_filename(const char* path)
 {
     if (!path) return "";
@@ -42,9 +40,6 @@ BOOL parse_token_list(const char *list, const char *delimiters, token_match_func
     if (list == NULL || list[0] == '\0' || strcmp(list, "*") == 0)
         return TRUE;
 
-    // strtok_s needs a writable copy. Use a stack buffer for the common (short) case and
-    // only fall back to malloc for unusually long lists - avoids a heap alloc on the
-    // packet thread for every rule that has a specific host/port filter.
     char   stackbuf[256];
     size_t len    = strnlen_s(list, MAX_LIST_SIZE) + 1;
     size_t dstsz  = len;
@@ -92,11 +87,6 @@ void configure_tcp_socket(SOCKET sock, int bufsize, DWORD timeout)
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (char*)&timeout, sizeof(timeout));
 }
 
-// connect() with a bounded timeout. A blocking connect() to an unreachable host stalls
-// for the OS SYN timeout (~21s on Windows), and the UDP relay runs on a single thread -
-// so one dead/unreachable proxy config would freeze the whole relay (and delay real
-// packets) while it waits. This does a non-blocking connect + select so a dead proxy
-// fails in `timeout_ms` instead. Returns 0 on success, SOCKET_ERROR otherwise.
 int connect_with_timeout(SOCKET s, const struct sockaddr *addr, int addrlen, int timeout_ms)
 {
     u_long nonblock = 1;
@@ -118,7 +108,7 @@ int connect_with_timeout(SOCKET s, const struct sockaddr *addr, int addrlen, int
             int sel = select(0, NULL, &wfds, &efds, &tv);
             if (sel <= 0 || FD_ISSET(s, &efds))
             {
-                result = SOCKET_ERROR;   // timed out or connect failed
+                result = SOCKET_ERROR;
             }
             else
             {
@@ -132,7 +122,7 @@ int connect_with_timeout(SOCKET s, const struct sockaddr *addr, int addrlen, int
     }
 
     u_long blocking = 0;
-    ioctlsocket(s, FIONBIO, &blocking);   // restore blocking for the handshake reads
+    ioctlsocket(s, FIONBIO, &blocking);
     return result;
 }
 
@@ -164,16 +154,12 @@ int send_all(SOCKET sock, const char *buf, int len)
     return sent;
 }
 
-// Read exactly n bytes, looping over partial TCP segments. SOCKS5/HTTP replies can be
-// split across multiple segments (common on high-latency remote proxies); a single
-// recv() may return fewer bytes than requested, so the fixed-length handshake reads
-// must accumulate. Returns n on success, or SOCKET_ERROR on error / peer close.
 int recv_n(SOCKET s, char *buf, int n)
 {
     int got = 0;
     while (got < n) {
         int r = recv(s, buf + got, n - got, 0);
-        if (r <= 0) return SOCKET_ERROR;  // 0 = peer closed, <0 = error/timeout
+        if (r <= 0) return SOCKET_ERROR;
         got += r;
     }
     return n;
@@ -189,21 +175,18 @@ UINT32 parse_ipv4(const char *ip)
     return (a << 0) | (b << 8) | (c << 16) | (d << 24);
 }
 
-// Resolve hostname to IPv4 address (supports both IP addresses and domain names)
 UINT32 resolve_hostname(const char *hostname)
 {
     if (hostname == NULL || hostname[0] == '\0')
         return 0;
 
-    // First try to parse as IP address
     UINT32 ip = parse_ipv4(hostname);
     if (ip != 0)
         return ip;
 
-    // Not an IP address, try DNS resolution
     struct addrinfo hints, *result = NULL;
     memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;  // IPv4 only
+    hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
 
     if (getaddrinfo(hostname, NULL, &hints, &result) != 0)

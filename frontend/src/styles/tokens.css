@@ -5,25 +5,21 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces: white cards on a warm stone canvas, easier on long sessions than blue greys. */
   --bg: #ecebe7;
   --surface: #ffffff;
   --surface-sunken: #f8f7f5;
   --surface-hover: #efece6;
   --surface-active: #e7e2d9;
 
-  /* Ink, from headings down to placeholders. */
   --ink: #1b1a18;
   --ink-soft: #45423d;
   --muted: #68655f;
   --faint: #747069;
 
-  /* Hairlines: --line between regions, --line-soft between rows. */
   --line: #d4d0c8;
   --line-soft: #e3e0d8;
   --line-strong: #b8b3a8;
 
-  /* One accent for everything you can do: primary actions, links, selection. */
   --accent: #3366e6;
   --accent-hover: #2a58cf;
   --accent-soft: #dde8ff;
@@ -64,7 +60,6 @@
   --r-xl: 18px;
   --r-pill: 999px;
 
-  /* Raised controls */
   --ctl: linear-gradient(180deg, #ffffff, #fbfaf8);
   --ctl-hover: linear-gradient(180deg, #fbfaf8, #f2f1ee);
   --ctl-border: #cbc6bc;
@@ -84,7 +79,7 @@
   --ease: cubic-bezier(.2, .8, .3, 1);
 
   --sidebar-w: 226px;
-  --titlebar-h: 36px; /* room for macOS traffic lights */
+  --titlebar-h: 36px;
   --statusbar-h: 28px;
   --font: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;

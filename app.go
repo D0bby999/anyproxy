@@ -25,7 +25,6 @@ import (
 	"github.com/D0bby999/anyproxy/internal/update"
 )
 
-// App is the Wails application host bound to the frontend.
 type App struct {
 	ctx          context.Context
 	store        *store.Store
@@ -40,7 +39,6 @@ type App struct {
 	fullY        int
 }
 
-// NewApp creates an uninitialized App instance for Wails binding.
 func NewApp() *App {
 	return &App{
 		compactX: 180,
@@ -145,7 +143,6 @@ func (a *App) beforeClose(ctx context.Context) (prevent bool) {
 		if a.ctx != nil {
 			runtime.Hide(a.ctx)
 		}
-		// Return before Wails stops the Cocoa runloop, then wake it in case Quit came from the menu bar while hidden.
 		time.AfterFunc(25*time.Millisecond, wakeTrayRunLoop)
 		return false
 	}

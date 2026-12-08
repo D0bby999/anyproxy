@@ -1,6 +1,5 @@
 #include "pb_internal.h"
 
-// Relay: TCP/UDP relay servers and per-connection worker threads.
 
 DWORD WINAPI udp_relay_server(LPVOID arg)
 {
@@ -26,9 +25,8 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
 
     memset(&local_addr, 0, sizeof(local_addr));
     local_addr.sin_family = AF_INET;
-    local_addr.sin_addr.s_addr = htonl(INADDR_ANY);  // must be any WinDivert swaps src/dst IPs for
-    local_addr.sin_port = htons(LOCAL_UDP_RELAY_PORT);// tracked connections so packets arrive at the
-                                                      // machines real ip and not 127.0.0.1
+    local_addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    local_addr.sin_port = htons(LOCAL_UDP_RELAY_PORT);
 
     if (bind(udp_relay_socket, (struct sockaddr *)&local_addr, sizeof(local_addr)) == SOCKET_ERROR)
     {
@@ -38,7 +36,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
         return 1;
     }
 
-    // IPv6 UDP relay socket on ::1:34011
     udp_relay_socket6 = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
     if (udp_relay_socket6 != INVALID_SOCKET)
     {
@@ -49,7 +46,7 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
         struct sockaddr_in6 a6;
         memset(&a6, 0, sizeof(a6));
         a6.sin6_family = AF_INET6;
-        a6.sin6_addr = in6addr_any;   // same tracked packets arrive at machines real IPv6
+        a6.sin6_addr = in6addr_any;
         a6.sin6_port = htons(LOCAL_UDP_RELAY_PORT);
         if (bind(udp_relay_socket6, (struct sockaddr*)&a6, sizeof(a6)) == SOCKET_ERROR)
         {
@@ -58,8 +55,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
         }
     }
 
-    // Try initial UDP ASSOCIATE only for SOCKS5 configs that an enabled rule actually uses.
-    // Skipping unreferenced configs avoids stalling the relay on dead/unused proxies.
     for (int i = 0; i < g_proxy_config_count; i++)
     {
         if (g_proxy_configs[i].type == PROXY_TYPE_SOCKS5 &&
@@ -73,11 +68,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
 
     while (running)
     {
-        // Set whenever an association's sockets are closed and recreated this iteration.
-        // Windows reuses closed SOCKET handle values, so the current read_fds (from the
-        // select() below) can falsely report the NEW socket ready -> recvfrom on it
-        // returns WSAEINVAL (or, on the blocking send socket, stalls ~30s). We must
-        // restart the loop and rebuild read_fds before inspecting the new sockets (#183).
         int assoc_replaced = 0;
 
         fd_set read_fds;
@@ -86,7 +76,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
         if (udp_relay_socket6 != INVALID_SOCKET)
             FD_SET(udp_relay_socket6, &read_fds);
 
-        // Add all SOCKS5 configs' TCP control and UDP send sockets
         for (int i = 0; i < g_proxy_config_count; i++)
         {
             PROXY_CONFIG *cfg = &g_proxy_configs[i];
@@ -100,10 +89,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
         struct timeval timeout = {1, 0};
         if (select(0, &read_fds, NULL, NULL, &timeout) <= 0)
         {
-            // Select timed out proactively reconnect any dropped UDP ASSOCIATEs so
-            // the connection is ready before the next client packet arrives.
-            // Real time communication need real time packet transfer, a single UDP Associate connction can take 1 to 2 seconds and it break the UDP steam for client app
-            // fuck you udp this cause slight increase in performance but needed for udp
             for (int i = 0; i < g_proxy_config_count; i++)
             {
                 PROXY_CONFIG *rc = &g_proxy_configs[i];
@@ -114,7 +99,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
             continue;
         }
 
-        // Check if any SOCKS5 proxy TCP control socket disconnected
         for (int i = 0; i < g_proxy_config_count; i++)
         {
             PROXY_CONFIG *cfg = &g_proxy_configs[i];
@@ -134,15 +118,13 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
                         cfg->udp_send_sock = INVALID_SOCKET;
                     }
                     cfg->udp_connected = FALSE;
-                    // Reconnect immediately so the next client packet is not dropped.
                     establish_udp_associate_for_config(cfg);
-                    assoc_replaced = 1;   // sockets replaced - read_fds is now stale
+                    assoc_replaced = 1;
                 }
             }
         }
-        if (assoc_replaced) continue;   // rebuild read_fds before touching new sockets
+        if (assoc_replaced) continue;
 
-        // Check if packet is from local application
         if (FD_ISSET(udp_relay_socket, &read_fds))
         {
             from_len = sizeof(from_addr);
@@ -151,15 +133,11 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
 
             if (recv_len == SOCKET_ERROR)
             {
-                // take the error  unreachable so
-                // https://github.com/InterceptSuite/ProxyBridge/issues/89
-                // select() does not immediately return readable again, causing a spin.
                 continue;
             }
 
             if (recv_len > 0)
             {
-                // Buffer overflow protection
                 if (recv_len > MAXBUF - 10) continue;
 
                 UINT16 from_port = ntohs(from_addr.sin_port);
@@ -177,9 +155,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
                         continue;
                     }
 
-                    // UDP ASSOCIATE is established (reconnect if dropped).
-                    // If reconnect succeeds, fall through and send the current packet
-                    // immediately so real-time streams lose at most one packet.
                     if (!cfg->udp_connected)
                     {
                         if (!establish_udp_associate_for_config(cfg))
@@ -187,7 +162,7 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
                             log_message("[UDP RELAY] UDP ASSOCIATE unavailable for %s:%d - dropping packet", cfg->host, cfg->port);
                             continue;
                         }
-                        assoc_replaced = 1;   // new sockets created - read_fds is stale
+                        assoc_replaced = 1;
                     }
 
                     send_buf[0] = 0;
@@ -211,28 +186,23 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
                         if (cfg->udp_tcp_ctrl != INVALID_SOCKET) { closesocket(cfg->udp_tcp_ctrl); cfg->udp_tcp_ctrl = INVALID_SOCKET; }
                         if (cfg->udp_send_sock != INVALID_SOCKET) { closesocket(cfg->udp_send_sock); cfg->udp_send_sock = INVALID_SOCKET; }
                         cfg->udp_connected = FALSE;
-                        // Reconnect and retry the current packet so real-time streams
-                        // lose at most one packet during a proxy reconnect event.
                         if (establish_udp_associate_for_config(cfg))
                         {
                             sendto(cfg->udp_send_sock, (char*)send_buf, 10 + recv_len, 0,
                                    (struct sockaddr *)&cfg->udp_relay_addr, sizeof(cfg->udp_relay_addr));
                         }
-                        assoc_replaced = 1;   // sockets replaced - read_fds is stale
+                        assoc_replaced = 1;
                     }
                 }
             }
         }
-        if (assoc_replaced) continue;   // rebuild read_fds before inspecting new sockets
+        if (assoc_replaced) continue;
 
-        // Check if packet is from any SOCKS5 proxy's UDP socket
         for (int i = 0; i < g_proxy_config_count; i++)
         {
             PROXY_CONFIG *cfg = &g_proxy_configs[i];
             if (cfg->type != PROXY_TYPE_SOCKS5 || !cfg->udp_connected) continue;
             if (cfg->udp_send_sock == INVALID_SOCKET) continue;
-            // If not signalled by the outer select, do a zero-timeout check for
-            // sockets that were created this iteration (e.g. just after reconnect).
             if (!FD_ISSET(cfg->udp_send_sock, &read_fds))
             {
                 fd_set quick;
@@ -260,11 +230,9 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
 
             if (recv_len > 0)
             {
-                // Packet from SOCKS5 proxy - decapsulate and forward to original sender
                 if (recv_len < 10) continue;
 
-                // SOCKS5 UDP: RSV(2) + FRAG(1) + ATYP(1) + DST.ADDR + DST.PORT(2) + DATA
-                if (recv_buf[2] != 0x00) continue;  // FRAG must be 0
+                if (recv_buf[2] != 0x00) continue;
 
                 if (recv_buf[3] == SOCKS5_ATYP_IPV4 && recv_len >= 10)
                 {
@@ -278,8 +246,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
 
                     AcquireSRWLockShared(&lock);
                     ULONGLONG best_activity = 0;
-                    // O(1): only the reverse bucket for this (dest ip, dest port) - not the
-                    // whole table - then pick the most-recently-active matching client.
                     for (CONNECTION_INFO *conn = connection_rev_table[rev_hash_v4(src_ip, src_port)];
                          conn != NULL; conn = conn->rev_next)
                     {
@@ -292,13 +258,9 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
                                 best_activity = conn->last_activity;
                                 found        = TRUE;
                                 winner_conn  = conn;
-                                // Do NOT update last_activity here; doing so mid-loop corrupts
-                                // best_activity comparisons for later entries. Update after.
                             }
                         }
                     }
-                    // Keep winner's session alive (update outside loop so comparisons above
-                    // use the original, unmodified timestamps for all candidates).
                     if (winner_conn != NULL)
                     {
                         InterlockedExchange64((LONGLONG volatile*)&winner_conn->last_activity, (LONGLONG)GetTickCount64());
@@ -346,7 +308,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
             }
         }
 
-        // IPv6 UDP packets from application
         if (udp_relay_socket6 != INVALID_SOCKET && FD_ISSET(udp_relay_socket6, &read_fds))
         {
             struct sockaddr_in6 from_addr6 = {0};
@@ -383,7 +344,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
         }
     }
 
-    // Clean up all proxy UDP sockets
     for (int i = 0; i < g_proxy_config_count; i++)
     {
         PROXY_CONFIG *cfg = &g_proxy_configs[i];
@@ -398,13 +358,6 @@ DWORD WINAPI udp_relay_server(LPVOID arg)
     return 0;
 }
 
-// The relay is reached by packets ProxyBridge turns around so they look like they come from the
-// ORIGINAL destination, so the legitimate peer address of an accepted connection is exactly the
-// tracked flow's original destination (or a loopback address for local-to-local flows). The flow
-// used to be looked up by the peer's source PORT alone, which is only safe while a firewall keeps
-// outsiders away from the relay port; now that the relay is reachable on every network profile
-// (needed for VPN adapters), another host must not be able to claim a tracked flow just by
-// connecting from a matching source port.
 static BOOL relay_peer_ok_v4(UINT32 peer, UINT32 orig_dest)
 {
     return ((peer & 0xFF) == 127) || peer == orig_dest;
@@ -443,9 +396,8 @@ DWORD WINAPI local_proxy_server(LPVOID arg)
 
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);  // must be ANY: WinDivert swaps src/dst IPs for
-    addr.sin_port = htons(g_local_relay_port); // non-loopback traffic, so redirected SYNs arrive
-                                               // at the machine's real IP, not 127.0.0.1
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_port = htons(g_local_relay_port);
 
     if (bind(listen_sock, (struct sockaddr *)&addr, sizeof(addr)) == SOCKET_ERROR)
     {
@@ -463,7 +415,6 @@ DWORD WINAPI local_proxy_server(LPVOID arg)
         return 1;
     }
 
-    // IPv6 loopback listener for redirected IPv6 TCP
     SOCKET listen_sock6 = socket(AF_INET6, SOCK_STREAM, 0);
     if (listen_sock6 != INVALID_SOCKET)
     {
@@ -474,7 +425,7 @@ DWORD WINAPI local_proxy_server(LPVOID arg)
         struct sockaddr_in6 addr6;
         memset(&addr6, 0, sizeof(addr6));
         addr6.sin6_family = AF_INET6;
-        addr6.sin6_addr = in6addr_any;   // same reason as IPv4: accept on any local address
+        addr6.sin6_addr = in6addr_any;
         addr6.sin6_port = htons(g_local_relay_port);
         if (bind(listen_sock6, (struct sockaddr*)&addr6, sizeof(addr6)) == SOCKET_ERROR ||
             listen(listen_sock6, SOMAXCONN) == SOCKET_ERROR)
@@ -568,10 +519,6 @@ DWORD WINAPI local_proxy_server(LPVOID arg)
     return 0;
 }
 
-// Abortive close (RST) for the app-side socket when the upstream handshake fails. The relay
-// has already completed the TCP handshake with the app, so a plain close() looks like a
-// normal connection that ended with no data; an RST tells the app the connection failed
-// right now, so it errors out (or retries another address) instead of waiting.
 static void reset_close(SOCKET s)
 {
     struct linger lg = { 1, 0 };
@@ -583,9 +530,6 @@ volatile LONG g_handler_threads = 0;
 
 static DWORD WINAPI connection_handler_impl(LPVOID arg);
 
-// Every handshake thread is counted from the moment it is created until it returns, so that
-// ProxyBridge_Stop() can wait for all of them. A thread still running inside the DLL when the DLL
-// is unloaded (the service reloads the engine for every GUI connection) crashes the process.
 DWORD WINAPI connection_handler(LPVOID arg)
 {
     DWORD r = connection_handler_impl(arg);
@@ -612,7 +556,6 @@ static DWORD WINAPI connection_handler_impl(LPVOID arg)
 
     free(config);
 
-    // Look up the proxy config for this connection
     PROXY_CONFIG *proxy = find_proxy_config(proxy_config_id);
     if (proxy == NULL || proxy->host[0] == '\0' || proxy->port == 0)
     {
@@ -621,7 +564,6 @@ static DWORD WINAPI connection_handler_impl(LPVOID arg)
         return 1;
     }
 
-    // Connect to proxy, use cached resolved IP to avoid DNS per connection
     UINT32 proxy_ip = proxy->resolved_ip ? proxy->resolved_ip : resolve_hostname(proxy->host);
     if (proxy_ip == 0)
     {
@@ -637,16 +579,10 @@ static DWORD WINAPI connection_handler_impl(LPVOID arg)
         return 0;
     }
 
-    // 4 MB kernel socket buffers for the relay sockets.
-    // The upload path writes from client→proxy over a real network with non-zero
-    // RTT; a small (512 KB) send buffer causes send_all() to block the moment
-    // the proxy's receive window fills up, which stalls the relay loop and
-    // triggers TCP flow-control on the client side → massive upload throughput
-    // loss.  4 MB gives plenty of headroom even at high bitrates / high RTT.
-    LONG ar = g_active_relays;   // socket buffers shrink as the number of live relays grows
+    LONG ar = g_active_relays;
     int sockbuf = ar < 1024 ? 4194304 : 1048576;
-    configure_tcp_socket(socks_sock, sockbuf, 30000);  // 4 MB – proxy connection
-    configure_tcp_socket(client_sock, sockbuf, 30000); // 4 MB – app connection
+    configure_tcp_socket(socks_sock, sockbuf, 30000);
+    configure_tcp_socket(client_sock, sockbuf, 30000);
 
     memset(&socks_addr, 0, sizeof(socks_addr));
     socks_addr.sin_family = AF_INET;
@@ -665,8 +601,6 @@ static DWORD WINAPI connection_handler_impl(LPVOID arg)
     {
         int rc;
         char cached_domain[256];
-        // Per-config: only hand the hostname to the proxy (socks5h) when this config
-        // opts in; otherwise send the locally-resolved IP (socks5).
         if (is_ipv6)
         {
             if (proxy->send_domain_to_proxy && dns_cache_lookup_v6(dest_ip6, cached_domain, sizeof(cached_domain)))
@@ -701,23 +635,20 @@ static DWORD WINAPI connection_handler_impl(LPVOID arg)
         }
     }
 
-    // Disable timeout for data transfer phase
     DWORD zero_timeout = 0;
     setsockopt(socks_sock, SOL_SOCKET, SO_RCVTIMEO, (char*)&zero_timeout, sizeof(zero_timeout));
     setsockopt(socks_sock, SOL_SOCKET, SO_SNDTIMEO, (char*)&zero_timeout, sizeof(zero_timeout));
     setsockopt(client_sock, SOL_SOCKET, SO_RCVTIMEO, (char*)&zero_timeout, sizeof(zero_timeout));
     setsockopt(client_sock, SOL_SOCKET, SO_SNDTIMEO, (char*)&zero_timeout, sizeof(zero_timeout));
 
-    // Enable and configure customized TCP keep-alives
     struct tcp_keepalive keepalive_settings;
     keepalive_settings.onoff = 1;
-    keepalive_settings.keepalivetime = 300000;      // 5 minutes in milliseconds
-    keepalive_settings.keepaliveinterval = 1000;    // 1 second interval
+    keepalive_settings.keepalivetime = 300000;
+    keepalive_settings.keepaliveinterval = 1000;
     DWORD bytes_returned = 0;
     WSAIoctl(socks_sock, SIO_KEEPALIVE_VALS, &keepalive_settings, sizeof(keepalive_settings), NULL, 0, &bytes_returned, NULL, NULL);
     WSAIoctl(client_sock, SIO_KEEPALIVE_VALS, &keepalive_settings, sizeof(keepalive_settings), NULL, 0, &bytes_returned, NULL, NULL);
 
-    // Preferred path: hand both sockets to the IOCP pool (no per-connection threads).
     if (relay_start(client_sock, socks_sock, &meta))
         return 0;
 
@@ -734,21 +665,12 @@ static DWORD WINAPI connection_handler_impl(LPVOID arg)
     transfer_config->from_socket = client_sock;
     transfer_config->to_socket = socks_sock;
 
-    // both transfer in current thread
     transfer_handler((LPVOID)transfer_config);
 
-    // Sockets already closed in transfer_handler!
 
     return 0;
 }
 
-// One-directional relay: reads from `from` and writes to `to`.
-// Runs as a dedicated thread so upload and download never block each other.
-// Uses a shared RELAY_PAIR reference count for safe socket cleanup:
-//   - whichever direction finishes first calls shutdown() on both sockets,
-//     which causes the sibling thread's recv() to return 0 and exit cleanly.
-//   - the last thread to exit (refs drops to 0) closes both sockets and
-//     frees the shared RELAY_PAIR.
 DWORD WINAPI one_way_relay(LPVOID arg)
 {
     ONE_WAY_CONFIG *cfg = (ONE_WAY_CONFIG *)arg;
@@ -757,7 +679,7 @@ DWORD WINAPI one_way_relay(LPVOID arg)
     SOCKET to   = cfg->to;
     free(cfg);
 
-    char *buf = (char *)malloc(131072);  // 128 KB per-direction buffer
+    char *buf = (char *)malloc(131072);
     if (buf)
     {
         int len;
@@ -769,13 +691,9 @@ DWORD WINAPI one_way_relay(LPVOID arg)
         free(buf);
     }
 
-    // Signal the sibling relay to stop by shutting down both sockets.
-    // shutdown() is safe to call from any thread; it just drains/resets the
-    // socket without closing the handle, so the other thread's recv() returns 0.
     shutdown(pair->sock_client, SD_BOTH);
     shutdown(pair->sock_proxy,  SD_BOTH);
 
-    // Last thread out closes and frees everything.
     if (InterlockedDecrement(&pair->refs) == 0)
     {
         closesocket(pair->sock_client);
@@ -786,10 +704,6 @@ DWORD WINAPI one_way_relay(LPVOID arg)
     return 0;
 }
 
-// Bidirectional relay: spawns one thread for upload (client→proxy) and runs
-// the download (proxy→client) direction in the calling thread.  Blocks until
-// both directions have finished so the caller (connection_handler) can return
-// cleanly and its thread handle can be closed.
 DWORD WINAPI transfer_handler(LPVOID arg)
 {
     TRANSFER_CONFIG *config = (TRANSFER_CONFIG *)arg;
@@ -808,9 +722,7 @@ DWORD WINAPI transfer_handler(LPVOID arg)
     pair->sock_proxy  = sock_proxy;
     pair->refs        = 2;
 
-    // Upload: client → proxy  (dedicated thread - may block on slow proxy send)
     ONE_WAY_CONFIG *up = (ONE_WAY_CONFIG *)malloc(sizeof(ONE_WAY_CONFIG));
-    // Download: proxy → client (runs in this thread - loopback, rarely blocks)
     ONE_WAY_CONFIG *dn = (ONE_WAY_CONFIG *)malloc(sizeof(ONE_WAY_CONFIG));
 
     if (!up || !dn)
@@ -826,7 +738,6 @@ DWORD WINAPI transfer_handler(LPVOID arg)
     up->pair = pair;  up->from = sock_client;  up->to = sock_proxy;
     dn->pair = pair;  dn->from = sock_proxy;   dn->to = sock_client;
 
-    // Spawn the upload relay in its own thread.
     HANDLE upload_thread = CreateThread(NULL, 0, one_way_relay, up, 0, NULL);
     if (!upload_thread)
     {
@@ -838,36 +749,14 @@ DWORD WINAPI transfer_handler(LPVOID arg)
         return 1;
     }
 
-    // Run the download relay in this thread (blocks until done).
     one_way_relay(dn);
 
-    // Wait for the upload relay thread to finish, then clean up its handle.
     WaitForSingleObject(upload_thread, INFINITE);
     CloseHandle(upload_thread);
 
     return 0;
 }
 
-// ============================================================================================
-// IOCP relay pool
-//
-// The data-transfer stage used to run two blocking threads (upload + download) and two 128 KB
-// buffers for every proxied connection. A BitTorrent-style workload with a thousand peers meant
-// 2,000+ threads, ~350 KB and ~9 handles per connection (issue #213: "over 1000 threads, machine
-// sluggish despite low CPU"). Here a fixed pool of worker threads drives overlapped WSARecv /
-// WSASend through an I/O completion port, so thread count no longer grows with connections.
-//
-// Memory also tracks *active* transfers, not open connections: an idle direction waits with a
-// zero-byte receive (completes when data or a close is pending) and holds no buffer. When data
-// arrives it takes a 64 KB buffer from a shared pool, reads, sends, and goes back to waiting
-// unless the stream is still busy (then it keeps the buffer for the next read). Shrinking the
-// per-connection buffer instead made fast transfers slow under load (measured), so buffers stay
-// full size and only busy directions own one.
-//
-// Semantics are unchanged: each direction copies recv -> send; when either direction ends (EOF
-// or error) both sockets are shut down and closed once both directions have drained.
-// The blocking one_way_relay/transfer_handler path stays as the fallback if the pool cannot start.
-// ============================================================================================
 #define RELAY_BUF_SIZE   65536
 #define RELAY_POOL_KEEP  256            // free buffers kept for reuse; more are freed
 
@@ -875,21 +764,21 @@ enum { RS_WAIT = 0, RS_READ, RS_SEND };
 
 typedef struct RELAY_CONN RELAY_CONN;
 typedef struct {
-    OVERLAPPED  ov;          // must stay first: the completion hands back &ov
+    OVERLAPPED  ov;
     RELAY_CONN *rc;
     SOCKET      src, dst;
-    char       *buf;         // NULL while waiting
+    char       *buf;
     DWORD       len, off;
     int         state;
-    volatile LONG64 bytes;   // payload bytes this direction has delivered (read by the live connections view)
+    volatile LONG64 bytes;
 } RELAY_DIR;
 struct RELAY_CONN {
     SOCKET        s[2];
     RELAY_DIR     dir[2];
-    volatile LONG refs;      // directions still alive
+    volatile LONG refs;
     volatile LONG closing;
     RELAY_CONN   *prev, *next;
-    UINT64        id;        // live connections view
+    UINT64        id;
     ULONGLONG     start;
     FLOW_META     meta;
 };
@@ -903,7 +792,7 @@ static CRITICAL_SECTION  g_relay_lock;
 static BOOL              g_relay_lock_ready = FALSE;
 static RELAY_CONN       *g_relay_head = NULL;
 static char             *g_relay_pool[RELAY_POOL_KEEP];
-static int               g_relay_pool_n = 0;       // guarded by g_relay_lock
+static int               g_relay_pool_n = 0;
 
 static char *relay_buf_get(void)
 {
@@ -929,7 +818,7 @@ static void relay_abort(RELAY_CONN *rc)
     {
         shutdown(rc->s[0], SD_BOTH);
         shutdown(rc->s[1], SD_BOTH);
-        CancelIoEx((HANDLE)rc->s[0], NULL);      // completes the sibling's pending recv/send with an error
+        CancelIoEx((HANDLE)rc->s[0], NULL);
         CancelIoEx((HANDLE)rc->s[1], NULL);
     }
 }
@@ -958,7 +847,6 @@ static void relay_dir_end(RELAY_DIR *d)
 
 static BOOL relay_io_ok(int rc_, int err) { return !(rc_ == SOCKET_ERROR && err != WSA_IO_PENDING); }
 
-// Idle: give the buffer back and wait for readability with a zero-byte receive.
 static BOOL relay_post_wait(RELAY_DIR *d)
 {
     relay_buf_put(d->buf); d->buf = NULL;
@@ -971,7 +859,6 @@ static BOOL relay_post_wait(RELAY_DIR *d)
     return relay_io_ok(r, r == SOCKET_ERROR ? WSAGetLastError() : 0);
 }
 
-// Data is (or was) available: read it into the direction's buffer.
 static BOOL relay_post_read(RELAY_DIR *d)
 {
     if (d->buf == NULL && (d->buf = relay_buf_get()) == NULL) return FALSE;
@@ -999,27 +886,27 @@ static DWORD WINAPI relay_worker(LPVOID arg)
     {
         DWORD n = 0; ULONG_PTR key = 0; OVERLAPPED *ov = NULL;
         BOOL ok = GetQueuedCompletionStatus(g_iocp, &n, &key, &ov, INFINITE);
-        if (ov == NULL) break;                         // exit signal (or the port itself failed)
+        if (ov == NULL) break;
         RELAY_DIR *d = (RELAY_DIR *)ov;
-        if (!ok) { relay_dir_end(d); continue; }       // error / aborted
+        if (!ok) { relay_dir_end(d); continue; }
         BOOL posted = TRUE;
         switch (d->state)
         {
-        case RS_WAIT:                                  // data or a close is pending: read it for real
+        case RS_WAIT:
             posted = relay_post_read(d);
             break;
         case RS_READ:
-            if (n == 0) { relay_dir_end(d); continue; }   // EOF
+            if (n == 0) { relay_dir_end(d); continue; }
             d->len = n; d->off = 0;
             posted = relay_post_send(d);
             break;
-        default:                                       // RS_SEND
+        default:
             if (n == 0) { relay_dir_end(d); continue; }
             InterlockedExchangeAdd64(&d->bytes, (LONG64)n);
             d->off += n;
             if (d->off < d->len) posted = relay_post_send(d);
-            else if (d->len < RELAY_BUF_SIZE / 4) posted = relay_post_wait(d);   // lightly used: drop the buffer
-            else posted = relay_post_read(d);                                    // streaming: keep it
+            else if (d->len < RELAY_BUF_SIZE / 4) posted = relay_post_wait(d);
+            else posted = relay_post_read(d);
             break;
         }
         if (!posted) relay_dir_end(d);
@@ -1053,7 +940,7 @@ void relay_pool_stop(void)
     EnterCriticalSection(&g_relay_lock);
     for (RELAY_CONN *rc = g_relay_head; rc != NULL; rc = rc->next) relay_abort(rc);
     LeaveCriticalSection(&g_relay_lock);
-    for (int i = 0; i < 300 && g_active_relays > 0; i++) Sleep(10);    // let the workers drain the aborted relays
+    for (int i = 0; i < 300 && g_active_relays > 0; i++) Sleep(10);
     for (int i = 0; i < g_relay_nworkers; i++) PostQueuedCompletionStatus(g_iocp, 0, 0, NULL);
     WaitForMultipleObjects(g_relay_nworkers, g_relay_workers, TRUE, 3000);
     for (int i = 0; i < g_relay_nworkers; i++) CloseHandle(g_relay_workers[i]);
@@ -1065,8 +952,6 @@ void relay_pool_stop(void)
     LeaveCriticalSection(&g_relay_lock);
 }
 
-// Takes over both (already handshaken) sockets. Returns FALSE if the pool is unavailable; the
-// caller then falls back to the blocking relay and still owns the sockets.
 BOOL relay_start(SOCKET client, SOCKET proxy, const FLOW_META *meta)
 {
     if (g_iocp == NULL || !running) return FALSE;
@@ -1084,8 +969,8 @@ BOOL relay_start(SOCKET client, SOCKET proxy, const FLOW_META *meta)
     rc->id = (UINT64)InterlockedIncrement64(&g_flow_seq);
     rc->start = GetTickCount64();
     if (meta != NULL) rc->meta = *meta;
-    rc->dir[0].rc = rc; rc->dir[0].src = client; rc->dir[0].dst = proxy;    // upload
-    rc->dir[1].rc = rc; rc->dir[1].src = proxy;  rc->dir[1].dst = client;   // download
+    rc->dir[0].rc = rc; rc->dir[0].src = client; rc->dir[0].dst = proxy;
+    rc->dir[1].rc = rc; rc->dir[1].src = proxy;  rc->dir[1].dst = client;
 
     EnterCriticalSection(&g_relay_lock);
     rc->next = g_relay_head;
@@ -1094,14 +979,11 @@ BOOL relay_start(SOCKET client, SOCKET proxy, const FLOW_META *meta)
     LeaveCriticalSection(&g_relay_lock);
     InterlockedIncrement(&g_active_relays);
 
-    // Both directions start idle (no buffers); the first byte or close wakes them.
     if (!relay_post_wait(&rc->dir[0])) relay_dir_end(&rc->dir[0]);
     if (!relay_post_wait(&rc->dir[1])) relay_dir_end(&rc->dir[1]);
     return TRUE;
 }
 
-// Live proxied TCP connections for the live connections view: raw fields copied under the relay list lock (a few
-// hundred nanoseconds per entry), newest first. Names and hosts are resolved by the caller after the lock is released.
 UINT32 relay_flows_snapshot(PB_FLOW *out, UINT32 max)
 {
     UINT32 n = 0;
@@ -1110,7 +992,7 @@ UINT32 relay_flows_snapshot(PB_FLOW *out, UINT32 max)
     EnterCriticalSection(&g_relay_lock);
     for (RELAY_CONN *rc = g_relay_head; rc != NULL && n < max; rc = rc->next)
     {
-        if (rc->closing) continue;                       // being torn down
+        if (rc->closing) continue;
         PB_FLOW *f = &out[n++];
         ZeroMemory(f, sizeof(*f));
         f->id = rc->id;
@@ -1119,8 +1001,8 @@ UINT32 relay_flows_snapshot(PB_FLOW *out, UINT32 max)
         f->rule_id = rc->meta.rule_id;
         ULONGLONG age = now - rc->start;
         f->age_ms = age > 0xFFFFFFFEull ? 0xFFFFFFFEu : (UINT32)age;
-        f->sent = (UINT64)rc->dir[0].bytes;              // client -> proxy
-        f->received = (UINT64)rc->dir[1].bytes;          // proxy -> client
+        f->sent = (UINT64)rc->dir[0].bytes;
+        f->received = (UINT64)rc->dir[1].bytes;
         f->port = rc->meta.port;
         f->is_ipv6 = rc->meta.v6 ? 1 : 0;
         memcpy(f->dest, rc->meta.dest, 16);

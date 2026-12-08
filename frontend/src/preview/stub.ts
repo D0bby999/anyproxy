@@ -723,7 +723,6 @@ export const stubApp = {
   TrimMemory: async (): Promise<void> => {},
 }
 
-// Attach to window.go.main.App for preview mode
 if (typeof window !== 'undefined') {
   ;(window as unknown as { go: { main: { App: typeof stubApp } } }).go = {
     main: { App: stubApp },

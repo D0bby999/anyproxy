@@ -102,10 +102,8 @@ it('displays Connect button for inactive proxies and Connected badge for active 
     />
   )
 
-  // px-1 is active and running -> Connected
   expect(screen.getByText(/Connected|Đã kết nối/i)).toBeTruthy()
 
-  // px-2 is inactive -> has Connect button
   const connectButtons = screen.getAllByRole('button', { name: /Connect|Kết nối/i })
   expect(connectButtons.length).toBeGreaterThan(0)
   fireEvent.click(connectButtons[0])

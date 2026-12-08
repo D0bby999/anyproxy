@@ -1,18 +1,5 @@
 #include "pb_internal.h"
 
-// Owner-PID by local port from WinDivert's SOCKET layer.
-//
-// Finding the process behind a new outbound TCP connection used to mean fetching the whole
-// system TCP table (GetExtendedTcpTable) for every SYN, on the single packet-capture thread.
-// The table includes every TIME_WAIT socket, so on a machine that has been busy for hours it
-// has tens of thousands of rows and one fetch costs several milliseconds - a few hundred new
-// connections per second saturate the thread and everything captured slows down (measured:
-// ~3.6 ms per fetch at ~9.6k rows, ~20 ms of capture-thread time per proxied connection).
-//
-// The socket layer reports every connect() together with its process ID *before* the SYN is
-// sent, so a small port-indexed table filled from those events answers the lookup in O(1).
-// Anything it cannot answer (event not seen yet, entry too old, socket-layer open failed)
-// falls back to the table scan, so behaviour is never worse than before.
 
 #define SOCKMAP_FRESH_MS 8000   // a SYN is evaluated within ~2 s even when the capture queue is backed up
 
@@ -40,7 +27,7 @@ static DWORD WINAPI sockmap_thread(LPVOID arg)
             addr.Socket.LocalPort != 0 && addr.Socket.ProcessId != 0)
         {
             SOCKMAP_ENTRY *e = &g_sockmap[addr.Socket.LocalPort];
-            InterlockedExchange(&e->tick, 0);                       // invalidate while updating
+            InterlockedExchange(&e->tick, 0);
             InterlockedExchange(&e->pid, (LONG)addr.Socket.ProcessId);
             LONG t = (LONG)GetTickCount(); if (t == 0) t = 1;
             InterlockedExchange(&e->tick, t);
@@ -92,7 +79,6 @@ void sockmap_stop(void)
     }
 }
 
-// PID that connect()ed from this local port in the last SOCKMAP_FRESH_MS, or 0 (use the table).
 DWORD sockmap_lookup_tcp(UINT16 port)
 {
     if (g_sock_thread == NULL || port == 0)

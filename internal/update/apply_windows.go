@@ -12,8 +12,6 @@ import (
 	"syscall"
 )
 
-// Apply runs the verified NSIS installer pkg silently into the directory where this
-// app is installed once pid exits, removes the installer, and relaunches the app.
 func Apply(pkg string, pid int) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -30,9 +28,8 @@ Start-Process -FilePath $env:AP_EXE`
 		"AP_DIR="+filepath.Dir(exe),
 		"AP_EXE="+exe,
 	)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	return cmd.Start()
 }
 
-// CleanStale is a no-op on Windows because the installer updates files in place.
 func CleanStale() {}

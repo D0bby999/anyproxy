@@ -85,7 +85,6 @@ func TestSimulateRuleCoversMatchExcludeDefaultAndFailClosedUDP(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Matches rule #1
 	res, err := svc.SimulateRule("Google Chrome", "api.example.com", 443, "tcp")
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +93,6 @@ func TestSimulateRuleCoversMatchExcludeDefaultAndFailClosedUDP(t *testing.T) {
 		t.Fatalf("unexpected rule #1 match: %+v", res)
 	}
 
-	// 2. Excluded app goes Direct via rule #2
 	res, err = svc.SimulateRule("Telegram", "chat.internal", 443, "tcp")
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +101,6 @@ func TestSimulateRuleCoversMatchExcludeDefaultAndFailClosedUDP(t *testing.T) {
 		t.Fatalf("expected exclude -> direct, got %+v", res)
 	}
 
-	// 3. Unmatched TCP falls through to Default Route (HTTP Corp)
 	res, err = svc.SimulateRule("curl", "ipify.org", 443, "tcp")
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +109,6 @@ func TestSimulateRuleCoversMatchExcludeDefaultAndFailClosedUDP(t *testing.T) {
 		t.Fatalf("expected Default Route HTTP proxy, got %+v", res)
 	}
 
-	// 4. Unmatched UDP over HTTP default proxy fails closed (BLOCK)
 	res, err = svc.SimulateRule("curl", "ipify.org", 443, "udp")
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +121,6 @@ func TestSimulateRuleCoversMatchExcludeDefaultAndFailClosedUDP(t *testing.T) {
 func TestProxyHealthDetectsUnreachableAndRecovery(t *testing.T) {
 	svc := newTestService(t)
 
-	// Open a live TCP listener for healthy proxy, and pick a closed port for dead proxy.
 	liveLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +169,6 @@ func TestProxyHealthDetectsUnreachableAndRecovery(t *testing.T) {
 		t.Fatalf("expected unhealthy fail-closed status for dead proxy, got %+v", hs)
 	}
 
-	// Switch to healthy backup proxy
 	if _, err := svc.SetDefaultProxy(liveID); err != nil {
 		t.Fatal(err)
 	}

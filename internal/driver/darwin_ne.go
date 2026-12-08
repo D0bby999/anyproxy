@@ -33,7 +33,6 @@ const (
 	darwinAppName     = "AnyProxy"
 )
 
-// NEVPNStatus values as reported by anyproxy_ne_status.
 const (
 	neStatusInvalid       = 0
 	neStatusDisconnected  = 1
@@ -43,42 +42,35 @@ const (
 	neStatusDisconnecting = 5
 )
 
-// How hard pushConfig tries before it gives the failure back to the caller.
-// The extension used to be pushed to exactly once with the error dropped, so a
-// rejected config left the engine reporting "Running" with nothing configured.
 const (
 	pushConfigAttempts = 3
 )
 
 var pushRetryDelay = 200 * time.Millisecond
 
-// neAvailable reports whether the embedded .systemextension and entitlement are present.
 func neAvailable() bool {
 	cID := C.CString(darwinExtBundleID)
 	defer C.free(unsafe.Pointer(cID))
 	return C.anyproxy_ne_available(cID) == 1
 }
 
-// NEDriver controls the macOS NETransparentProxyProvider + NEDNSProxyProvider System Extension.
 type NEDriver struct {
-	mu          sync.Mutex
-	dns         *dnsmap.Store
-	tracker     *flows.Tracker
-	logs        *flows.LogManager
-	state       EngineState
-	enabled     bool
-	message     string
-	proxies     []pbprofile.ProxyConfig
-	rules       []pbprofile.ProxyRule
-	opts        RuntimeOptions
-	stopPollCh  chan struct{}
-	pollRunning bool
-	// test seams: when set, replace the cgo bridge calls
+	mu           sync.Mutex
+	dns          *dnsmap.Store
+	tracker      *flows.Tracker
+	logs         *flows.LogManager
+	state        EngineState
+	enabled      bool
+	message      string
+	proxies      []pbprofile.ProxyConfig
+	rules        []pbprofile.ProxyRule
+	opts         RuntimeOptions
+	stopPollCh   chan struct{}
+	pollRunning  bool
 	sendMessage  func(payload []byte) ([]byte, error)
 	statusReader func() (int, string, error)
 }
 
-// NewNEDriver creates a macOS NetworkExtension driver.
 func NewNEDriver(dns *dnsmap.Store, tracker *flows.Tracker, logs *flows.LogManager) *NEDriver {
 	return &NEDriver{
 		dns:     dns,
@@ -104,8 +96,6 @@ func (d *NEDriver) Start(ctx context.Context) error {
 	defer C.free(unsafe.Pointer(cName))
 
 	var errBuf [1024]C.char
-	// the bridge only returns once the tunnel reports Connected, so anything
-	// after this point talks to an extension that is actually running
 	if rc := C.anyproxy_ne_start(cID, cName, &errBuf[0], C.int(len(errBuf))); rc != 0 {
 		msg := C.GoString(&errBuf[0])
 		if msg == "" {
@@ -115,8 +105,6 @@ func (d *NEDriver) Start(ctx context.Context) error {
 		return errors.New(msg)
 	}
 
-	// A rejected config used to be dropped on the floor, which is how the ui
-	// ended up saying "Running" while the extension had no proxy and no rules.
 	if err := d.pushConfigWithRetry(proxies, rules, opts); err != nil {
 		aside := "the Network Extension was stopped again"
 		d.shutdownTunnel()
@@ -141,8 +129,6 @@ func (d *NEDriver) Start(ctx context.Context) error {
 	return nil
 }
 
-// shutdownTunnel is the cleanup used when the start sequence half succeeded.
-// Best effort: the caller already has the error that matters.
 func (d *NEDriver) shutdownTunnel() {
 	_ = d.sendAction(map[string]any{"action": "clearConfig"})
 	var errBuf [1024]C.char
@@ -161,8 +147,6 @@ func (d *NEDriver) Stop() error {
 	d.stopPoller()
 
 	d.mu.Lock()
-	// StateError counts as active: a failed start may still have left a tunnel
-	// behind, and Stop is the way to get rid of it
 	wasActive := d.state == StateRunning || d.state == StatePaused || d.state == StateError
 	d.mu.Unlock()
 	if !wasActive {
@@ -260,9 +244,6 @@ func (d *NEDriver) SyncProfile(proxies []pbprofile.ProxyConfig, ruleList []pbpro
 	if !running {
 		return nil
 	}
-	// keep the old config running but say out loud that the new one did not
-	// land: the extension keeps proxying, so claiming "error" would be a
-	// different lie than the one this bug started with
 	if err := d.pushConfigWithRetry(proxies, ruleList, opts); err != nil {
 		if d.logs != nil {
 			d.logs.LogActivity("error", "Could not apply the profile to the Network Extension: "+err.Error())
@@ -354,9 +335,6 @@ func (d *NEDriver) sendActionWithResponse(payload map[string]any) ([]byte, error
 	if len(data) == 0 {
 		return nil, nil
 	}
-	// the extension answers a rejected payload with rc == 0 and an in-band
-	// {"status":"error"} body. without this check a bad rule list looked like
-	// a successful push and the engine kept reporting Running.
 	var status struct {
 		Status  string `json:"status"`
 		Message string `json:"message"`
@@ -394,9 +372,6 @@ func (d *NEDriver) sendRaw(raw []byte) ([]byte, error) {
 	return []byte(resp), nil
 }
 
-// pushConfigWithRetry re-sends the whole config a few times before failing.
-// Every message in pushConfig replaces state instead of appending to it, so
-// retrying is safe and covers a busy or just-starting extension.
 func (d *NEDriver) pushConfigWithRetry(proxies []pbprofile.ProxyConfig, ruleList []pbprofile.ProxyRule, opts RuntimeOptions) error {
 	var lastErr error
 	for attempt := 1; attempt <= pushConfigAttempts; attempt++ {
@@ -413,7 +388,6 @@ func (d *NEDriver) pushConfigWithRetry(proxies []pbprofile.ProxyConfig, ruleList
 	return lastErr
 }
 
-// readStatus asks the bridge for the real NEVPNStatus (or the test seam).
 func (d *NEDriver) readStatus() (int, string, error) {
 	if d.statusReader != nil {
 		return d.statusReader()
@@ -421,7 +395,6 @@ func (d *NEDriver) readStatus() (int, string, error) {
 	return readTunnelStatus()
 }
 
-// readTunnelStatus asks the bridge for the real NEVPNStatus.
 func readTunnelStatus() (int, string, error) {
 	var state C.int
 	var msgBuf [512]C.char
@@ -435,8 +408,6 @@ func readTunnelStatus() (int, string, error) {
 	return int(state), C.GoString(&msgBuf[0]), nil
 }
 
-// pollTunnelHealth keeps the engine state tied to the extension instead of to
-// the last command we sent it.
 func (d *NEDriver) pollTunnelHealth() {
 	status, _, err := d.readStatus()
 	if err != nil {

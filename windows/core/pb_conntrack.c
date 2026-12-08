@@ -1,9 +1,6 @@
 #include "pb_internal.h"
 
-// Connection tracking: forward table, reverse index, logged connections.
 
-// Reverse-index helpers. Keyed by the ORIGINAL destination (what the app connected to) -
-// an inbound relay reply carries that as its source. All callers hold `lock` exclusively.
 UINT32 rev_hash_v4(UINT32 dest_ip, UINT16 dest_port)
 {
     UINT32 h = dest_ip * 2654435761u ^ ((UINT32)dest_port * 40503u);
@@ -43,11 +40,9 @@ void add_connection(UINT16 src_port, BOOL is_udp, UINT32 src_ip, UINT32 dest_ip,
     int hash = src_port % CONNECTION_HASH_SIZE;
     CONNECTION_INFO *existing = connection_hash_table[hash];
 
-    // Match on (port, protocol, family): a TCP and a UDP flow - or an IPv4 and an
-    // IPv6 flow - may legitimately share a numeric local port at the same time.
     while (existing != NULL) {
         if (existing->src_port == src_port && existing->is_udp == is_udp && !existing->is_ipv6) {
-            rev_unlink(existing);   // dest may change (port reuse) - re-key the reverse index
+            rev_unlink(existing);
             existing->is_ipv6 = FALSE;
             existing->pid = pid;
             existing->rule_id = rule_id;
@@ -98,7 +93,7 @@ void add_connection_v6(UINT16 src_port, BOOL is_udp, const UINT8 src_ip6[16], co
 
     while (existing != NULL) {
         if (existing->src_port == src_port && existing->is_udp == is_udp && existing->is_ipv6) {
-            rev_unlink(existing);   // dest may change (port reuse) - re-key the reverse index
+            rev_unlink(existing);
             existing->is_ipv6 = TRUE;
             existing->pid = pid;
             existing->rule_id = rule_id;
@@ -170,14 +165,12 @@ BOOL get_connection_full_v6_x(UINT16 src_port, BOOL is_udp, UINT8 dest_ip6[16], 
     return found;
 }
 
-// Reverse lookup for IPv6 UDP relay responses: find src addr+port by orig dest ip6+port
 BOOL find_v6_udp_sender(const UINT8 orig_dest_ip6[16], UINT16 orig_dest_port, UINT8 src_ip6[16], UINT16 *src_port, UINT32 acct_down)
 {
     BOOL found = FALSE;
     ULONGLONG best = 0;
     CONNECTION_INFO *winner = NULL;
     AcquireSRWLockShared(&lock);
-    // O(1): only the reverse bucket for this (dest ip6, dest port).
     for (CONNECTION_INFO *conn = connection_rev_table[rev_hash_v6(orig_dest_ip6, orig_dest_port)];
          conn != NULL; conn = conn->rev_next) {
         if (conn->is_udp && conn->is_ipv6 && conn->orig_dest_port == orig_dest_port &&
@@ -196,7 +189,6 @@ BOOL find_v6_udp_sender(const UINT8 orig_dest_ip6[16], UINT16 orig_dest_port, UI
     return found;
 }
 
-// ---- UDP flow validation + direct-decision cache (see pb_internal.h) ----
 BOOL udp_flow_validate(UINT16 src_port, BOOL is_ipv6, UINT32 dest_ip, const UINT8 dest_ip6[16], UINT16 dest_port)
 {
     ULONGLONG now = GetTickCount64();
@@ -209,9 +201,9 @@ BOOL udp_flow_validate(UINT16 src_port, BOOL is_ipv6, UINT32 dest_ip, const UINT
     if (c == NULL) { ReleaseSRWLockShared(&lock); return FALSE; }
     BOOL same = (c->orig_dest_port == dest_port) &&
                 (is_ipv6 ? memcmp(c->orig_dest_ip6, dest_ip6, 16) == 0 : c->orig_dest_ip == dest_ip);
-    if (c->last_activity < now && now - c->last_activity > UDP_REEVAL_IDLE_MS) need_write = TRUE;   // evict (guard: another thread may have stamped a later tick)
+    if (c->last_activity < now && now - c->last_activity > UDP_REEVAL_IDLE_MS) need_write = TRUE;
     else if (same) { InterlockedExchange64((LONGLONG volatile*)&c->last_activity, (LONGLONG)now); valid = TRUE; }
-    else need_write = TRUE;                                                   // retarget
+    else need_write = TRUE;
     ReleaseSRWLockShared(&lock);
     if (!need_write) return valid;
 
@@ -229,7 +221,7 @@ BOOL udp_flow_validate(UINT16 src_port, BOOL is_ipv6, UINT32 dest_ip, const UINT
     }
     else
     {
-        rev_unlink(c);                       // dest changes: re-key the reverse index
+        rev_unlink(c);
         c->orig_dest_port = dest_port;
         if (is_ipv6) memcpy(c->orig_dest_ip6, dest_ip6, 16); else c->orig_dest_ip = dest_ip;
         c->last_activity = now;
@@ -420,9 +412,6 @@ void connection_fin(UINT16 src_port, BOOL is_ipv6, UINT8 bit)
     ReleaseSRWLockExclusive(&lock);
 }
 
-// Live proxied UDP flows for the live connections view. A UDP flow has no close event, so "live" means traffic in the
-// last UDP_FLOW_LIVE_MS; the view marks it closed when it stops being listed. One pass over the table under the shared
-// lock (4096 buckets), only when a client polls.
 UINT32 udp_flows_snapshot(PB_FLOW *out, UINT32 max)
 {
     UINT32 n = 0;
@@ -470,7 +459,7 @@ void cleanup_stale_connections(void)
             {
                 CONNECTION_INFO *to_free = *conn_ptr;
                 *conn_ptr = (*conn_ptr)->next;
-                rev_unlink(to_free);              // must run under the exclusive lock
+                rev_unlink(to_free);
                 ReleaseSRWLockExclusive(&lock);
                 free(to_free);
                 AcquireSRWLockExclusive(&lock);
@@ -532,7 +521,6 @@ void cleanup_stale_connections(void)
     ReleaseSRWLockExclusive(&lock);
 }
 
-// Check if connection already logged (deduplication)
 BOOL is_connection_already_logged(DWORD pid, UINT32 dest_ip, UINT16 dest_port, RuleAction action)
 {
     BOOL found = FALSE;
@@ -558,11 +546,10 @@ BOOL is_connection_already_logged(DWORD pid, UINT32 dest_ip, UINT16 dest_port, R
 
 void add_logged_connection(DWORD pid, UINT32 dest_ip, UINT16 dest_port, RuleAction action)
 {
-    if (g_log_every_connection) return;   // not de-duplicating: nothing to remember
+    if (g_log_every_connection) return;
 
     AcquireSRWLockExclusive(&lock);
 
-    // Use the running counter instead of re-walking the whole list on every add.
     if (g_logged_count >= 100)
     {
         LOGGED_CONNECTION *temp = logged_connections;
@@ -618,11 +605,6 @@ void clear_logged_connections(void)
     ReleaseSRWLockExclusive(&lock);
 }
 
-// ---- "Log every connection" ----
-// Off (default): the Connections log shows a connection once per (process, destination, port, action), see
-// is_connection_already_logged(). On: every new TCP connection is logged (the caller asks only on the SYN), and a UDP
-// flow - identified by process, local port, destination and action - is logged once, and again only after it has been
-// silent for 30 s, so a busy UDP flow or a blocked sender does not flood the log.
 volatile BOOL g_log_every_connection = FALSE;
 
 #define UDP_LOGFLOW_SIZE     512
@@ -647,14 +629,14 @@ BOOL connection_log_wanted(DWORD pid, UINT32 dest_key, UINT16 dest_port, UINT16 
         if (!f->used) { if (slot < 0) slot = i; continue; }
         if (f->pid == pid && f->dkey == dest_key && f->sport == src_port && f->dport == dest_port && f->action == (UINT8)action)
         {
-            want = (now - f->t) >= UDP_LOGFLOW_QUIET_MS;     // same flow: only after a quiet period
+            want = (now - f->t) >= UDP_LOGFLOW_QUIET_MS;
             f->t = now;
             ReleaseSRWLockExclusive(&lock);
             return want;
         }
         if (f->t < g_udp_logflow[oldest].t) oldest = i;
     }
-    if (slot < 0) slot = oldest;                              // table full: recycle the longest-silent flow
+    if (slot < 0) slot = oldest;
     UDP_LOGFLOW *n = &g_udp_logflow[slot];
     n->used = TRUE; n->pid = pid; n->dkey = dest_key; n->sport = src_port; n->dport = dest_port; n->action = (UINT8)action; n->t = now;
     ReleaseSRWLockExclusive(&lock);

@@ -53,7 +53,6 @@ func TestMatcherUpstreamVectors(t *testing.T) {
 		{"bundle id glob", makeMatcher("com.google.*", "*", "*").MatchesProcess(chrome), true},
 		{"case insensitive", makeMatcher("CURL", "*", "*").MatchesProcess(curl), true},
 		{"no match", makeMatcher("firefox", "*", "*").MatchesProcess(curl), false},
-		// ExcludeProcess mode
 		{"exclude: listed app is excluded", makeExcludeMatcher("curl", "*", "*").MatchesProcess(curl), false},
 		{"exclude: unlisted app matches", makeExcludeMatcher("curl", "*", "*").MatchesProcess(chrome), true},
 		{"exclude: list excludes both", makeExcludeMatcher("curl;safari", "*", "*").MatchesProcess(curl), false},
@@ -136,19 +135,16 @@ func TestEngineExcludeProcess(t *testing.T) {
 	telegram := NewFlowProcess("", "Telegram")
 	safari := NewFlowProcess("", "Safari")
 
-	// Chrome is not excluded -> should match the rule -> PROXY
 	d := eng.Evaluate(FlowInput{Process: chrome, DestIP: "93.184.216.34", DestPort: 443, Protocol: pbprofile.ProtoTCP, CheckHost: true})
 	if d.Action != pbprofile.ActionProxy {
 		t.Fatalf("expected PROXY for Chrome (not excluded), got %+v", d)
 	}
 
-	// Telegram is excluded -> rule should NOT match -> fallback DIRECT
 	d = eng.Evaluate(FlowInput{Process: telegram, DestIP: "93.184.216.34", DestPort: 443, Protocol: pbprofile.ProtoTCP, CheckHost: true})
 	if d.Action != pbprofile.ActionDirect {
 		t.Fatalf("expected DIRECT for Telegram (excluded), got %+v", d)
 	}
 
-	// Safari is excluded -> rule should NOT match -> fallback DIRECT
 	d = eng.Evaluate(FlowInput{Process: safari, DestIP: "93.184.216.34", DestPort: 443, Protocol: pbprofile.ProtoTCP, CheckHost: true})
 	if d.Action != pbprofile.ActionDirect {
 		t.Fatalf("expected DIRECT for Safari (excluded), got %+v", d)
@@ -184,31 +180,26 @@ func TestEngineMandatoryDirectAndLocalhostViaProxy(t *testing.T) {
 	curl := NewFlowProcess("", "curl")
 	chrome := NewFlowProcess("", "chrome")
 
-	// Normal internet IP -> PROXY
 	d := eng.Evaluate(FlowInput{Process: curl, DestIP: "93.184.216.34", DestPort: 443, Protocol: pbprofile.ProtoTCP, CheckHost: true})
 	if d.Action != pbprofile.ActionProxy {
 		t.Fatalf("expected PROXY for internet IP, got %+v", d)
 	}
 
-	// Loopback with LocalhostViaProxy=false -> overridden to DIRECT
 	d = eng.Evaluate(FlowInput{Process: curl, DestIP: "127.0.0.1", DestPort: 8080, Protocol: pbprofile.ProtoTCP, CheckHost: true})
 	if d.Action != pbprofile.ActionDirect {
 		t.Fatalf("expected DIRECT for loopback when LocalhostViaProxy=false, got %+v", d)
 	}
 
-	// Loopback with LocalhostViaProxy=true -> stays PROXY
 	d = eng.Evaluate(FlowInput{Process: chrome, DestIP: "127.0.0.1", DestPort: 8080, Protocol: pbprofile.ProtoTCP, CheckHost: true})
 	if d.Action != pbprofile.ActionProxy {
 		t.Fatalf("expected PROXY for loopback when LocalhostViaProxy=true, got %+v", d)
 	}
 
-	// Loopback DNS port 53 -> always DIRECT even when LocalhostViaProxy=true
 	d = eng.Evaluate(FlowInput{Process: chrome, DestIP: "127.0.0.53", DestPort: 53, Protocol: pbprofile.ProtoTCP, CheckHost: true})
 	if d.Action != pbprofile.ActionDirect {
 		t.Fatalf("expected DIRECT for loopback port 53, got %+v", d)
 	}
 
-	// Multicast, APIPA, Broadcast, DHCP -> always DIRECT
 	for _, ip := range []string{"224.0.0.251", "255.255.255.255", "192.168.1.255", "169.254.10.20", "ff02::1", "fe80::1"} {
 		d = eng.Evaluate(FlowInput{Process: chrome, DestIP: ip, DestPort: 443, Protocol: pbprofile.ProtoTCP, CheckHost: true})
 		if d.Action != pbprofile.ActionDirect {

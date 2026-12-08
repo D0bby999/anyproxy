@@ -49,7 +49,6 @@ export function CompactView({
       setCopied(true)
       setTimeout(() => setCopied(false), 1800)
     } catch {
-      // ignore
     }
   }
 

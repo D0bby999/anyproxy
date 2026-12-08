@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package flows manages the Live Connections table, Connection Log ring buffer
-// (with deduplication, 30s UDP silence window, and Include/Exclude LogFilters),
-// and Activity Log ring buffer.
 package flows
 
 import (
@@ -15,7 +12,6 @@ import (
 
 const MaxLiveFlows = 400
 
-// Flow represents a single active or recently closed network flow in the Live Connections view.
 type Flow struct {
 	ID          string `json:"id"`
 	PID         int    `json:"pid"`
@@ -36,7 +32,6 @@ type Flow struct {
 	ClosedAt    int64  `json:"closedAt,omitempty"`
 }
 
-// Tracker maintains up to MaxLiveFlows active and recently closed flows.
 type Tracker struct {
 	mu      sync.RWMutex
 	seq     atomic.Uint64
@@ -45,7 +40,6 @@ type Tracker struct {
 	maxSize int
 }
 
-// NewTracker creates a live flow tracker bounded to maxSize (defaults to MaxLiveFlows).
 func NewTracker(maxSize int) *Tracker {
 	if maxSize <= 0 {
 		maxSize = MaxLiveFlows
@@ -57,7 +51,6 @@ func NewTracker(maxSize int) *Tracker {
 	}
 }
 
-// StartFlow registers a new active flow and returns its generated ID.
 func (t *Tracker) StartFlow(f Flow) string {
 	now := time.Now().UnixMilli()
 	if f.ID == "" {
@@ -89,7 +82,6 @@ func (t *Tracker) StartFlow(f Flow) string {
 	return f.ID
 }
 
-// evictOneLocked removes the oldest closed flow first, or the oldest active flow if all are active.
 func (t *Tracker) evictOneLocked() {
 	if len(t.order) == 0 {
 		return
@@ -109,7 +101,6 @@ func (t *Tracker) evictOneLocked() {
 	t.order = append(t.order[:evictIdx], t.order[evictIdx+1:]...)
 }
 
-// AddBytes increments the sent and received payload counters for flow id.
 func (t *Tracker) AddBytes(id string, sentDelta, recvDelta int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -119,7 +110,6 @@ func (t *Tracker) AddBytes(id string, sentDelta, recvDelta int64) {
 	}
 }
 
-// CloseFlow marks flow id as closed (retained in greyed-out state until evicted or cleared).
 func (t *Tracker) CloseFlow(id string) {
 	now := time.Now().UnixMilli()
 	t.mu.Lock()
@@ -131,7 +121,6 @@ func (t *Tracker) CloseFlow(id string) {
 	}
 }
 
-// ClearClosed removes all closed flows while keeping active flows intact.
 func (t *Tracker) ClearClosed() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -153,12 +142,10 @@ func (t *Tracker) ClearClosed() int {
 	return removed
 }
 
-// TrimMemory drops closed flows and compacts internal slices when the UI is hidden.
 func (t *Tracker) TrimMemory() {
 	t.ClearClosed()
 }
 
-// ClearAll removes both active and closed flows from the tracker.
 func (t *Tracker) ClearAll() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -166,10 +153,6 @@ func (t *Tracker) ClearAll() {
 	t.order = t.order[:0]
 }
 
-// ReplaceFromExternal reconciles externally reported active flows (such as macOS
-// NetworkExtension getFlows IPC responses) with the tracker: active external flows
-// are inserted or updated in place, external flows no longer present are marked
-// closed, and local inbound ("f-*") or previously closed flows are preserved.
 func (t *Tracker) ReplaceFromExternal(ext []Flow) {
 	now := time.Now().UnixMilli()
 
@@ -209,7 +192,6 @@ func (t *Tracker) ReplaceFromExternal(ext []Flow) {
 		t.order = append(t.order, cp.ID)
 	}
 
-	// Mark any previously active external flow that disappeared as closed.
 	for id, fl := range t.byID {
 		if fl.Closed {
 			continue
@@ -226,7 +208,6 @@ func (t *Tracker) ReplaceFromExternal(ext []Flow) {
 	}
 }
 
-// GetFlows returns up to limit flows ordered newest first, with active AgeMs computed dynamically.
 func (t *Tracker) GetFlows(limit int) []Flow {
 	if limit <= 0 || limit > t.maxSize {
 		limit = t.maxSize

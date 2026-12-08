@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package paths owns the on-disk layout of AnyProxy's data directory.
 package paths
 
 import (
@@ -9,16 +8,12 @@ import (
 	"path/filepath"
 )
 
-// Dirs is the data layout rooted at one directory.
 type Dirs struct {
 	Root string
 }
 
-// EnvDataDir overrides the data directory with an absolute path.
 const EnvDataDir = "ANYPROXY_DATA_DIR"
 
-// Default is ~/Library/Application Support/AnyProxy on macOS,
-// %APPDATA%\AnyProxy on Windows, or the absolute path in ANYPROXY_DATA_DIR.
 func Default() (Dirs, error) {
 	if v := os.Getenv(EnvDataDir); v != "" && filepath.IsAbs(v) {
 		return Dirs{Root: filepath.Clean(v)}, nil
@@ -55,7 +50,6 @@ func (d Dirs) Profiles() string { return filepath.Join(d.Root, "profiles") }
 func (d Dirs) Logs() string     { return filepath.Join(d.Root, "logs") }
 func (d Dirs) Backups() string  { return filepath.Join(d.Root, "backups") }
 
-// Ensure creates every directory with owner-only permissions (0700).
 func (d Dirs) Ensure() error {
 	for _, p := range []string{d.Root, d.Profiles(), d.Logs(), d.Backups()} {
 		if err := os.MkdirAll(p, 0o700); err != nil {

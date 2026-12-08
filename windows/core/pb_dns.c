@@ -1,8 +1,6 @@
 #include "pb_internal.h"
 
-// DNS snoop cache: maps intercepted A/AAAA answers back to hostnames.
 
-// dns cache
 void dns_cache_init(void)
 {
     InitializeSRWLock(&g_dns_cache_lock);
@@ -12,7 +10,7 @@ void dns_cache_init(void)
 
 UINT32 dns_bucket(UINT32 ip)
 {
-    return (ip * 2654435761u) >> (32 - 10);  // Knuth multiplicative hash 1024 buckets
+    return (ip * 2654435761u) >> (32 - 10);
 }
 
 void dns_cache_store(UINT32 ip, const char *domain)
@@ -70,7 +68,6 @@ BOOL dns_cache_lookup(UINT32 ip, char *out_domain, size_t out_size)
 
 UINT32 dns_bucket_v6(const UINT8 ip6[16])
 {
-    // FNV-1a over 16 bytes, folded to DNS_CACHE_BUCKETS
     UINT32 h = 2166136261u;
     for (int i = 0; i < 16; i++)
         h = (h ^ ip6[i]) * 16777619u;
@@ -130,8 +127,6 @@ BOOL dns_cache_lookup_v6(const UINT8 ip6[16], char *out_domain, size_t out_size)
     return found;
 }
 
-// Parse a DNS name (with pointer compression) at msg[*offset] into dst.
-// Advances *offset past the name on success.
 BOOL dns_parse_name(const UINT8 *msg, int msg_len, int *offset, char *dst, int dst_len)
 {
     int pos    = *offset;
@@ -171,15 +166,13 @@ BOOL dns_parse_name(const UINT8 *msg, int msg_len, int *offset, char *dst, int d
     return FALSE;
 }
 
-// Snoop an inbound DNS response (UDP payload starting at the DNS header).
-// For every A-record answer, store ip → qname in the DNS cache.
 void snoop_dns_response(const UINT8 *payload, int payload_len)
 {
     if (payload_len < 12) return;
 
     UINT16 flags   = ((UINT16)payload[2] << 8) | payload[3];
-    if (!(flags & 0x8000)) return;   // not a response
-    if  (flags & 0x000F)   return;   // RCODE != NOERROR
+    if (!(flags & 0x8000)) return;
+    if  (flags & 0x000F)   return;
 
     UINT16 qdcount = ((UINT16)payload[4] << 8) | payload[5];
     UINT16 ancount = ((UINT16)payload[6] << 8) | payload[7];
@@ -187,12 +180,10 @@ void snoop_dns_response(const UINT8 *payload, int payload_len)
 
     int offset = 12;
 
-    // Extract the first question's name as the canonical hostname for this answer.
     char qname[256];
     if (!dns_parse_name(payload, payload_len, &offset, qname, sizeof(qname))) return;
-    offset += 4;  // QTYPE + QCLASS
+    offset += 4;
 
-    // Skip any remaining questions
     for (int q = 1; q < qdcount && offset < payload_len; q++)
     {
         char tmp[256];
@@ -200,7 +191,6 @@ void snoop_dns_response(const UINT8 *payload, int payload_len)
         offset += 4;
     }
 
-    // Parse answer RRs
     for (int i = 0; i < ancount && offset < payload_len; i++)
     {
         char rname[256];
@@ -213,13 +203,13 @@ void snoop_dns_response(const UINT8 *payload, int payload_len)
         offset += 10;
         if (offset + rdlen > payload_len) return;
 
-        if (rtype == 1 /* A */ && rclass == 1 /* IN */ && rdlen == 4)
+        if (rtype == 1   && rclass == 1   && rdlen == 4)
         {
             UINT32 ip;
-            memcpy(&ip, &payload[offset], 4);  // network-byte-order, matches ip_header->DstAddr
+            memcpy(&ip, &payload[offset], 4);
             dns_cache_store(ip, qname);
         }
-        else if (rtype == 28 /* AAAA */ && rclass == 1 /* IN */ && rdlen == 16)
+        else if (rtype == 28   && rclass == 1   && rdlen == 16)
         {
             dns_cache_store_v6(&payload[offset], qname);
         }
@@ -227,7 +217,6 @@ void snoop_dns_response(const UINT8 *payload, int payload_len)
     }
 }
 
-// Prune expired DNS-snoop entries (IPv4 + IPv6) so the caches don't grow without bound.
 void cleanup_stale_dns_cache(void)
 {
     ULONGLONG now = GetTickCount64();
@@ -268,11 +257,6 @@ void cleanup_stale_dns_cache(void)
     ReleaseSRWLockExclusive(&g_dns_cache_lock);
 }
 
-// Flush the Windows DNS resolver cache so applications re-resolve hostnames on the
-// wire, where our port-53 snoop can capture the IP->hostname mapping. Without this a
-// domain that was resolved before a domain rule existed would have no cached mapping
-// and the rule could not match. DnsFlushResolverCache is loaded dynamically so we
-// avoid a hard dnsapi.lib dependency (keeps the MinGW/GCC build path unchanged).
 void flush_dns_resolver_cache(void)
 {
     HMODULE dnsapi = LoadLibraryA("dnsapi.dll");

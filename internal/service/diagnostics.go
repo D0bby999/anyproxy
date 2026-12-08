@@ -25,7 +25,6 @@ const (
 	healthFailureThreshold = 2
 )
 
-// RuleSimulationResult explains which rule (or Default Route) handles a hypothetical flow.
 type RuleSimulationResult struct {
 	Matched    bool   `json:"matched"`
 	RuleID     string `json:"ruleId,omitempty"`
@@ -40,8 +39,6 @@ type RuleSimulationResult struct {
 	Reason     string `json:"reason"`
 }
 
-// SimulateRule evaluates processName/host/port/protocol against the active profile's
-// rules using the same matcher and fail-closed semantics as the live runtime.
 func (s *Service) SimulateRule(processName, host string, port int, protocol string) (RuleSimulationResult, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -115,7 +112,6 @@ func (s *Service) SimulateRule(processName, host string, port int, protocol stri
 			return res, nil
 		}
 
-		// ActionProxy from matched rule.
 		targetID := dec.ProxyConfigID
 		if targetID == "" {
 			targetID = effectiveDefaultProxyID(p)
@@ -144,7 +140,6 @@ func (s *Service) SimulateRule(processName, host string, port int, protocol stri
 		return res, nil
 	}
 
-	// No rule matched -> Default Route.
 	res.ViaDefault = true
 	if p.DefaultProxyID == "" {
 		res.Action = "direct"
@@ -180,18 +175,15 @@ func (s *Service) SimulateRule(processName, host string, port int, protocol stri
 	return res, nil
 }
 
-// LeakCheckItem represents one verification line in a LeakReport.
 type LeakCheckItem struct {
-	ID     string `json:"id"` // "proxy_ip" | "gateway" | "dns" | "udp" | "engine"
+	ID     string `json:"id"`
 	Name   string `json:"name"`
-	Status string `json:"status"` // "ok" | "warn" | "fail"
+	Status string `json:"status"`
 	Detail string `json:"detail"`
 }
 
-// LeakReport summarizes active leak-protection posture without making unproxied
-// outbound probes that could expose the user's real IP.
 type LeakReport struct {
-	Overall   string          `json:"overall"` // "protected" | "warning" | "unprotected"
+	Overall   string          `json:"overall"`
 	ExitIP    string          `json:"exitIp,omitempty"`
 	Country   string          `json:"country,omitempty"`
 	ProxyName string          `json:"proxyName,omitempty"`
@@ -200,8 +192,6 @@ type LeakReport struct {
 	Items     []LeakCheckItem `json:"items"`
 }
 
-// CheckLeak verifies exit IP through the active proxy, local gateway reachability,
-// DNS-via-proxy posture, UDP/QUIC fail-closed guard, and OS interception state.
 func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
@@ -225,7 +215,6 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 		}
 	}
 
-	// 1. Engine & Fail-Closed Guard
 	if st.ProfileApplyPending {
 		rep.Items = append(rep.Items, LeakCheckItem{ID: "engine", Name: "Engine & Fail-Closed Guard", Status: "fail", Detail: "The saved routing configuration has not been fully applied."})
 	} else if st.State == driver.StateRunning && st.Enabled {
@@ -244,7 +233,6 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 		})
 	}
 
-	// 2. Active Proxy Exit IP (probed strictly over the proxy tunnel, never direct)
 	if activePx == nil {
 		rep.Items = append(rep.Items, LeakCheckItem{
 			ID:     "proxy_ip",
@@ -283,7 +271,6 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 				CheckedAt:  rep.CheckedAt,
 			}, 0)
 		} else {
-			// Verify TCP reachability to distinguish proxy-down vs GeoIP endpoint timeout.
 			d := net.Dialer{Timeout: healthCheckTimeout}
 			conn, derr := d.DialContext(ctx, "tcp", up.Addr())
 			if derr != nil {
@@ -314,7 +301,6 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 			}
 		}
 
-		// 3. Local Gateway Verification (127.0.0.1:10800)
 		if addr := s.InboundAddr(); addr != "" {
 			gwHost, gwPortStr, splitErr := net.SplitHostPort(addr)
 			gwPort, _ := strconv.Atoi(gwPortStr)
@@ -353,7 +339,6 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 			}
 		}
 
-		// 4. DNS Protection
 		if p.DnsViaProxy && activePx.SendDomainToProxy {
 			rep.Items = append(rep.Items, LeakCheckItem{
 				ID:     "dns",
@@ -377,7 +362,6 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 			})
 		}
 
-		// 5. UDP / QUIC Guard
 		if strings.ToUpper(string(activePx.Type)) == string(pbprofile.ProxySOCKS5) {
 			uCtx, uCancel := context.WithTimeout(ctx, 5*time.Second)
 			assoc, uerr := up.DialUDP(uCtx)
@@ -408,7 +392,6 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 		}
 	}
 
-	// Compute overall verdict
 	hasFail := false
 	hasWarn := false
 	for _, it := range rep.Items {
@@ -429,8 +412,6 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 	return rep, nil
 }
 
-// ProxyHealthStatus reports live reachability of the active default proxy while
-// the engine is running so the UI can clearly explain when fail-closed is blocking traffic.
 type ProxyHealthStatus struct {
 	ProxyID    string `json:"proxyId,omitempty"`
 	ProxyName  string `json:"proxyName,omitempty"`
@@ -443,14 +424,12 @@ type ProxyHealthStatus struct {
 	CheckedAt  string `json:"checkedAt,omitempty"`
 }
 
-// ProxyHealth returns the latest health snapshot for the active default proxy.
 func (s *Service) ProxyHealth() ProxyHealthStatus {
 	s.healthMu.Lock()
 	defer s.healthMu.Unlock()
 	return s.health
 }
 
-// CheckActiveProxyHealth immediately probes TCP reachability of the active default proxy.
 func (s *Service) CheckActiveProxyHealth(ctx context.Context) ProxyHealthStatus {
 	return s.probeActiveProxyHealth(ctx, true)
 }
@@ -615,8 +594,6 @@ func (s *Service) stopHealthWatchdog() {
 	s.resetHealthState()
 }
 
-// TrimMemory releases closed flow records, prunes stale log maps, and returns
-// unused Go heap pages to the OS when the window is hidden to the system tray.
 func (s *Service) TrimMemory() {
 	if s.tracker != nil {
 		s.tracker.TrimMemory()

@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package cli implements the headless command-line runner for AnyProxy,
-// compatible with upstream ProxyBridge CLI flags (--profile, --list-profiles,
-// --verbose 0..3, --test-proxy, --version, --help).
 package cli
 
 import (
@@ -20,11 +17,10 @@ import (
 	"github.com/D0bby999/anyproxy/internal/update"
 )
 
-// Options holds parsed CLI flags.
 type Options struct {
 	ProfileSpec  string
 	ListProfiles bool
-	Verbose      int // 0=silent, 1=activity, 2=connections, 3=both
+	Verbose      int
 	TestProxyID  string
 	TestTarget   string
 	ShowVersion  bool
@@ -33,8 +29,6 @@ type Options struct {
 	ShowStatus   bool
 }
 
-// ShouldRunCLI reports whether the process arguments request headless CLI mode
-// rather than launching the Wails desktop GUI.
 func ShouldRunCLI(args []string) bool {
 	for _, a := range args {
 		if strings.HasPrefix(a, "-psn_") {
@@ -51,7 +45,6 @@ func ShouldRunCLI(args []string) bool {
 	return false
 }
 
-// ParseArgs parses command-line arguments into Options.
 func ParseArgs(args []string) (Options, error) {
 	opts := Options{
 		Verbose:    1,
@@ -114,7 +107,6 @@ func ParseArgs(args []string) (Options, error) {
 	return opts, nil
 }
 
-// Run executes the CLI command against svc and writes output to out.
 func Run(ctx context.Context, svc *service.Service, args []string, in io.Reader, out io.Writer) error {
 	opts, err := ParseArgs(args)
 	if err != nil {
@@ -265,7 +257,6 @@ func loadProfileSpec(svc *service.Service, spec string, in io.Reader) error {
 		return err
 	}
 
-	// Check if spec matches a saved profile name first
 	summary, err := svc.ListProfiles()
 	if err == nil {
 		for _, name := range summary.Names {
@@ -276,7 +267,6 @@ func loadProfileSpec(svc *service.Service, spec string, in io.Reader) error {
 		}
 	}
 
-	// Otherwise load as a .pbprofile file path
 	raw, err := os.ReadFile(spec)
 	if err != nil {
 		return fmt.Errorf("profile %q is neither a saved profile nor a readable file: %w", spec, err)

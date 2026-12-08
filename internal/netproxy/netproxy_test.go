@@ -75,7 +75,6 @@ func (s *fakeSOCKS5Server) serveUDP() {
 		if err != nil {
 			continue
 		}
-		// Echo back prefixed with the same SOCKS5 UDP header and "echo:" prefix
 		hdr, err := PackSOCKS5UDPHeader(host, port)
 		if err != nil {
 			continue
@@ -181,7 +180,7 @@ func (s *fakeSOCKS5Server) handleConn(c net.Conn) {
 	destPort := binary.BigEndian.Uint16(portBuf[:])
 
 	switch cmd {
-	case 0x01: // CONNECT
+	case 0x01:
 		target, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(destPort))))
 		if err != nil {
 			_, _ = c.Write([]byte{0x05, 0x05, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
@@ -191,13 +190,12 @@ func (s *fakeSOCKS5Server) handleConn(c net.Conn) {
 		_, _ = c.Write([]byte{0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, byte(destPort >> 8), byte(destPort)})
 		Pipe(c, target, nil, nil)
 
-	case 0x03: // UDP ASSOCIATE
+	case 0x03:
 		if s.udpConn == nil {
 			_, _ = c.Write([]byte{0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 			return
 		}
 		uport := uint16(s.udpConn.LocalAddr().(*net.UDPAddr).Port)
-		// Intentionally return 0.0.0.0 as bind IP to verify RFC 1928 proxy-host substitution
 		_, _ = c.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, byte(uport >> 8), byte(uport)})
 		var b [1]byte
 		_, _ = c.Read(b[:])
@@ -321,7 +319,6 @@ func TestSOCKS5TCPAndSendDomainToProxy(t *testing.T) {
 	}
 	_ = conn.Close()
 
-	// Now with SendDomainToProxy = false -> must send IPv4 ATYP=0x01
 	up.SendDomainToProxy = false
 	conn2, err := up.DialTCP(ctx, "127.0.0.1", "example.internal", uint16(targetPort))
 	if err != nil {
@@ -332,7 +329,6 @@ func TestSOCKS5TCPAndSendDomainToProxy(t *testing.T) {
 		t.Fatalf("expected ATYP=0x01 (IPv4), got 0x%02x", got)
 	}
 
-	// Wrong password must fail with ErrUpstreamAuth and never leak
 	up.Password = "wrong"
 	if _, err := up.DialTCP(ctx, "127.0.0.1", "", uint16(targetPort)); !errors.Is(err, ErrUpstreamAuth) {
 		t.Fatalf("expected ErrUpstreamAuth, got %v", err)
@@ -383,7 +379,6 @@ func TestSOCKS5UDPAssociateAndCheckProxyEx(t *testing.T) {
 		t.Fatalf("byte counter mismatch: sent=%d recv=%d", assoc.SentBytes(), assoc.ReceivedBytes())
 	}
 
-	// Verify 5-step CheckProxyEx
 	var steps []CheckStep
 	report := CheckProxyEx(ctx, up, "127.0.0.1", uint16(targetPort), func(s CheckStep) {
 		steps = append(steps, s)
@@ -460,7 +455,6 @@ func startFakeHTTPSConnectProxy(t *testing.T, wantAuthHeader string) (string, in
 		_, _ = io.WriteString(conn, "HTTP/1.1 200 Connection Established\r\n\r\n")
 		Pipe(conn, target, nil, nil)
 	}))
-	// Advertise HTTP/2 on the server side to confirm NextProtos enforces HTTP/1.1 for CONNECT.
 	srv.EnableHTTP2 = true
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
@@ -485,7 +479,6 @@ func TestHTTPSConnectTLSAndChecker(t *testing.T) {
 
 	ctx := context.Background()
 
-	// Without trusting the proxy certificate, TLS verification must reject the handshake.
 	untrusted := Upstream{
 		ID: "https-untrusted", Name: "Untrusted", Type: "HTTPS", Host: host, Port: port,
 		Username: "tlsuser", Password: "tlspass",
@@ -520,7 +513,6 @@ func TestHTTPSConnectTLSAndChecker(t *testing.T) {
 		t.Fatalf("unexpected reply: %q", reply)
 	}
 
-	// Wrong credentials must return ErrUpstreamAuth.
 	badAuth := up
 	badAuth.Password = "wrong"
 	if _, err := badAuth.DialTCP(ctx, "127.0.0.1", "", uint16(targetPort)); !errors.Is(err, ErrUpstreamAuth) {

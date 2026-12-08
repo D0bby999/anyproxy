@@ -13,7 +13,7 @@ struct ProxyRule: Codable {
     let targetHosts: String
     let targetPorts: String
     let ruleProtocol: RuleProtocol
-    let action: String  // "DIRECT", "BLOCK", or a proxy config UUID
+    let action: String
     var enabled: Bool
     var excludeProcess: Bool
     var localhostViaProxy: Bool
@@ -73,9 +73,6 @@ struct ProxyRule: Codable {
         return Self.matchIPList(targetHosts, ipString: ipString)
     }
 
-    // matches targetHosts against the destination ip and any domains that
-    // resolved to it (from the dns proxy). a pattern can be an ip/range or a
-    // domain like *.github.com
     func matchesHost(ip: String, domains: [String]) -> Bool {
         if targetHosts.isEmpty || targetHosts == "*" { return true }
         for raw in targetHosts.components(separatedBy: CharacterSet(charactersIn: ",;")) {
@@ -84,7 +81,6 @@ struct ProxyRule: Codable {
             if Self.matchIPPattern(pattern, ipString: ip) { return true }
 
             let lowered = pattern.lowercased()
-            // *.example.com also covers the apex example.com, which is what users expect
             let apex = lowered.hasPrefix("*.") ? String(lowered.dropFirst(2)) : nil
             for domain in domains {
                 if Self.globMatch(lowered, domain) { return true }
@@ -126,7 +122,6 @@ struct ProxyRule: Codable {
         return globMatch(pattern.lowercased(), matchTarget.lowercased())
     }
 
-    // wildcard match supporting any number of "*" and "?", e.g. *chrome*, com.*.browser, api?.example.org
     private static func globMatch(_ pattern: String, _ text: String) -> Bool {
         return globMatch(Array(pattern), Array(text))
     }
@@ -163,7 +158,6 @@ struct ProxyRule: Codable {
         return false
     }
     
-    // raw bytes of a v4 (4) or v6 (16) address, nil if not an ip literal
     private static func ipToBytes(_ ipString: String) -> [UInt8]? {
         if let v4 = IPv4Address(ipString) { return Array(v4.rawValue) }
         if let v6 = IPv6Address(ipString) { return Array(v6.rawValue) }
@@ -203,7 +197,6 @@ struct ProxyRule: Codable {
         return true
     }
 
-    // full 8 hextet form of a v6 address, e.g. ["2001","db8","0",...]
     private static func expandIPv6(_ ipString: String) -> [String]? {
         guard let v6 = IPv6Address(ipString) else { return nil }
         let bytes = Array(v6.rawValue)
@@ -220,12 +213,10 @@ struct ProxyRule: Codable {
             return true
         }
 
-        // CIDR notation, e.g. 10.0.0.0/8 or 2001:db8::/32
         if pattern.contains("/") {
             return matchCIDR(pattern, ipString: ipString)
         }
 
-        // full IP range, works for v4 and v6, e.g. 10.0.0.1-10.0.0.254 or fe80::1-fe80::ff
         if pattern.contains("-") {
             let parts = pattern.components(separatedBy: "-")
             if parts.count == 2,
@@ -237,12 +228,10 @@ struct ProxyRule: Codable {
             }
         }
 
-        // v6 pattern (contains a colon)
         if pattern.contains(":") {
             return matchIPv6Pattern(pattern, ipString: ipString)
         }
 
-        // v4 wildcard / per-octet range, e.g. 192.168.1.* or 10.1-5.*.*
         let patternOctets = pattern.components(separatedBy: ".")
         let ipOctets = ipString.components(separatedBy: ".")
         if patternOctets.count != 4 || ipOctets.count != 4 {
@@ -265,7 +254,6 @@ struct ProxyRule: Codable {
     }
 
     private static func matchIPv6Pattern(_ pattern: String, ipString: String) -> Bool {
-        // prefix wildcard on leading hextets, e.g. 2001:db8:* (no :: compression)
         if pattern.hasSuffix("*") {
             guard let target = expandIPv6(ipString) else { return false }
             var groups = pattern.lowercased().dropLast()
@@ -278,7 +266,6 @@ struct ProxyRule: Codable {
             return true
         }
 
-        // exact match, compared on normalized bytes so ::1 == 0:0:...:1
         guard let p = ipToBytes(pattern), let t = ipToBytes(ipString) else { return false }
         return p == t
     }
@@ -320,18 +307,10 @@ struct ProxyRule: Codable {
     }
 }
 
-// Pre-parsed form of a rule. Rules are matched on every new flow, so the string
-// splitting, lowercasing and number parsing happens once when the rule is added
-// instead of once per rule per connection.
 extension ProxyRule {
-    // lowercased forms of the flow's process, built once per flow
     struct FlowProcess {
         let candidates: [(path: [Character], file: [Character])]
 
-        // the names a rule can match: the bundle identifier, and the program itself. when the full path of
-        // the program is known a rule written with a path (/opt/tool/bin/worker, /Applications/Foo.app/*)
-        // is compared with it, and a rule written with a file name with its last part. without the path
-        // only the file name is known and a rule with a path cannot match (issue #288).
         init(bundleId: String, processName: String?, executablePath: String? = nil, ancestorPaths: [String] = []) {
             var list = [bundleId]
             if let executablePath = executablePath {
@@ -357,8 +336,6 @@ extension ProxyRule {
         init(_ rule: ProxyRule) {
             func isAll(_ s: String) -> Bool { s.isEmpty || s == "*" }
 
-            // empty segments are skipped, "Safari;" used to match every process
-            // because the empty pattern after the ; counted as a wildcard
             var all = isAll(rule.processNames)
             var procs: [(chars: [Character], fullPath: Bool)] = []
             if !all {
@@ -442,8 +419,6 @@ extension ProxyRule {
 
 class AppProxyProvider: NETransparentProxyProvider {
     
-    // one log entry, kept as an enum so we don't allocate a dictionary per line,
-    // the dict is only built when the gui drains a batch
     private enum LogEntry {
         case connection(proto: String, pid: Int, process: String, destination: String, port: String, proxy: String)
         case activity(timestamp: String, level: String, message: String)
@@ -459,7 +434,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         }
     }
 
-    // circular buffer for logs, avoids shifting the whole array on every pop
     private static let logCapacity = 500
     private var logBuffer = [LogEntry?](repeating: nil, count: AppProxyProvider.logCapacity)
     private var logHead = 0
@@ -468,14 +442,11 @@ class AppProxyProvider: NETransparentProxyProvider {
     private let logQueueLock = NSLock()
     private let dateFormatter: ISO8601DateFormatter = ISO8601DateFormatter()
     
-    // cache by pid + pid version so we don't call proc_pidpath on every
-    // connection. the version changes when a pid is reused, so a new process
-    // never inherits the previous owner's name
     private struct ProcessIdentity {
         let pid: Int
-        let name: String           // file name of the executable, what the logs show
-        let path: String           // full path of the executable, what a rule with a path is compared with
-        let ancestorPaths: [String] // parent .app / executable paths so child helpers & CLI tools inherit app rules
+        let name: String
+        let path: String
+        let ancestorPaths: [String]
     }
     private var pidCache: [UInt64: ProcessIdentity] = [:]
     private let pidCacheLock = NSLock()
@@ -540,7 +511,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         let ancestors = Self.collectAncestorPaths(startingFrom: pid, ownPath: fullPath)
         let identity = ProcessIdentity(pid: Int(pid), name: (fullPath as NSString).lastPathComponent, path: fullPath, ancestorPaths: ancestors)
         
-        // store in cache, evict everything if full - processes rarely hit this
         pidCacheLock.lock()
         if pidCache.count >= AppProxyProvider.pidCacheMaxSize {
             pidCache.removeAll(keepingCapacity: true)
@@ -551,8 +521,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         return identity
     }
     
-    // guarded by its own lock, the old OSAtomic compare-and-swap setter could
-    // silently no-op if the stored value wasn't the exact expected one
     private var _trafficLoggingEnabled = true
     private let trafficLoggingLock = NSLock()
     private var trafficLoggingEnabled: Bool {
@@ -571,25 +539,14 @@ class AppProxyProvider: NETransparentProxyProvider {
         let port: Int
         let username: String?
         let password: String?
-        let sendDomain: Bool   // hand the proxy the host name instead of the ip when it is known
+        let sendDomain: Bool
     }
     private var storedProxyConfigs: [String: StoredProxyConfig] = [:]
     private var defaultProxyId: String = ""
-    // stays false until setRules lands after startProxy (or an OS respawn), so
-    // flows arriving before config is pushed fail closed instead of going direct
     private var configLoaded = false
     private let proxyLock = NSLock()
-    // a config change only affects connections opened after it. http/2 and quic
-    // sockets that are already established keep the previous proxy for as long
-    // as the browser holds them (hours), so the switch looks like it did nothing.
-    // set when a pushed config differs from the previous one and acted on once
-    // the matching rule list has been applied, dropping the flows that are
-    // still running on the old proxy. guarded by proxyLock.
     private var pendingFlowReset = false
-    // same idea for the rule list: a rewritten rule routes existing connections
-    // the old way until their sockets close, which looks like the edit did nothing
     private var lastRulesSignature = ""
-    // tracks whether 127.0.0.0/8 and ::1 are currently included in tunnel settings
     private var localhostInterceptEnabled = false
     private var _engineEnabled = true
     private let engineEnabledLock = NSLock()
@@ -597,7 +554,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         get { engineEnabledLock.lock(); defer { engineEnabledLock.unlock() }; return _engineEnabled }
         set { engineEnabledLock.lock(); _engineEnabled = newValue; engineEnabledLock.unlock() }
     }
-    // problems that would repeat on every connection are reported once per proxy list
     private var warnedKeys = Set<String>()
 
     private func warnOnce(_ key: String, _ message: String) {
@@ -611,8 +567,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         appendLog(.activity(timestamp: dateFormatter.string(from: Date()), level: level, message: message))
     }
 
-    // the extension's own life cycle: to the unified log, which survives the extension, and to the
-    // activity log, which the app shows while it is connected
     private func diag(_ message: String, level: String = "INFO") {
         ProviderDiagnostics.note(message, error: level == "ERROR")
         log(message, level: level)
@@ -625,7 +579,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         if logCount < AppProxyProvider.logCapacity {
             logCount += 1
         } else {
-            // buffer full, bump head to drop the oldest entry
             logHead = (logHead + 1) % AppProxyProvider.logCapacity
         }
         logQueueLock.unlock()
@@ -684,7 +637,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         for a in all {
             a.release()
         }
-        // nothing is proxied while stopped, so don't keep stale tcp references
         openTCPLock.lock()
         openTCPFlows.removeAll()
         openTCPLock.unlock()
@@ -694,21 +646,16 @@ class AppProxyProvider: NETransparentProxyProvider {
         completionHandler()
     }
     
-    // one association per udp flow, holds both channels so we tear the whole thing
-    // down together when any side goes away
     private final class UDPAssociation {
         let clientFlow: NEAppProxyUDPFlow
-        let controlConnection: NWTCPConnection  // socks5 tcp control channel, keeps the association alive
-        let udpSession: NWUDPSession            // relay channel to the socks server
+        let controlConnection: NWTCPConnection
+        let udpSession: NWUDPSession
         let displayName: String
-        var loggedDestinations = Set<String>()  // dedupe connection logs, bounded
+        var loggedDestinations = Set<String>()
         var isTornDown = false
         private var lastActivity = Date()
         private let activityLock = NSLock()
 
-        // per-packet work is the hot path for quic/video, so the socks5 header for
-        // a destination and the endpoint for a relay source are built once and
-        // reused. both are capped so they can't grow forever.
         struct HostPort: Hashable { let host: String; let port: UInt16 }
         var headerCache: [HostPort: Data] = [:]
         var endpointCache: [UInt64: (host: String, port: UInt16)] = [:]
@@ -723,10 +670,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             return Date().timeIntervalSince(lastActivity)
         }
 
-        // NWUDPSession keeps its read handler after cancel(), and that handler
-        // refers back to this association, so the whole graph (association,
-        // session, tcp control connection, flow) used to stay alive after every
-        // udp flow. swap the handler out first, then cancel.
         func release() {
             udpSession.setReadHandler({ _, _ in }, maxDatagrams: 1)
             controlConnection.cancel()
@@ -743,9 +686,6 @@ class AppProxyProvider: NETransparentProxyProvider {
     private var udpAssociations: [NEAppProxyUDPFlow: UDPAssociation] = [:]
     private let udpLock = NSLock()
 
-    // udp has no close signal we can rely on (quic flows come and go), so idle
-    // associations are reaped here, otherwise each one pins a flow, a tcp
-    // control connection and a udp session for the life of the extension
     private static let udpIdleTimeout: TimeInterval = 120
     private var udpSweepTimer: DispatchSourceTimer?
 
@@ -765,15 +705,9 @@ class AppProxyProvider: NETransparentProxyProvider {
         udpSweepTimer = timer
     }
 
-    // tcp and udp proxy handshakes have no timeout of their own, so a proxy that
-    // accepts the connection and then goes quiet would pin the flow forever.
-    // entries are checked by the shared sweep timer, no per-flow timer is
-    // scheduled (a timer closure would hold the flow for its full delay even
-    // after the handshake succeeded, which adds up with quic churn)
     private var pendingHandshakes: [ObjectIdentifier: (deadline: Date, flow: NEAppProxyFlow, connection: NWTCPConnection)] = [:]
     private let handshakeLock = NSLock()
     private static let handshakeTimeout: TimeInterval = 20
-    // grace between a client FIN and tearing the relay down, lets the upstream FIN flush
     private static let halfCloseTimeout: TimeInterval = 3
 
     private func armHandshakeTimeout(flow: NEAppProxyFlow, connection: NWTCPConnection) {
@@ -783,7 +717,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         handshakeLock.unlock()
     }
 
-    // false means the sweep already timed it out and tore everything down
     private func completeHandshake(_ connection: NWTCPConnection) -> Bool {
         handshakeLock.lock()
         defer { handshakeLock.unlock() }
@@ -798,10 +731,8 @@ class AppProxyProvider: NETransparentProxyProvider {
         for (_, entry) in expired {
             unregisterLiveFlow(entry.flow)
             entry.connection.cancel()
-            // a tcp flow must fail its connect (see FlowFailure), udp flows keep the clean close
             let reason: Error? = entry.flow is NEAppProxyTCPFlow ? FlowFailure.timedOut : nil
             if let tcp = entry.flow as? NEAppProxyTCPFlow {
-                // the relay teardown may get here too, only one of them closes it
                 guard claimTCPFlowClose(tcp) else { continue }
             }
             entry.flow.closeReadWithError(reason)
@@ -826,13 +757,7 @@ class AppProxyProvider: NETransparentProxyProvider {
     private let activeFlowsLock = NSLock()
     private var nextFlowSeq: UInt64 = 1
 
-    // the ui registry above keeps stats after a flow is gone, so it can't be used
-    // to close anything. this one holds the live tcp flows that are currently
-    // proxied, which is what a config change has to drop.
     private var openTCPFlows: [ObjectIdentifier: NEAppProxyTCPFlow] = [:]
-    // a flow can be closed by the reset and again by its own relay teardown.
-    // closing an NEAppProxyFlow twice is not safe, so the first path that gets
-    // here claims it and the second one backs off.
     private var closedTCPFlows = Set<ObjectIdentifier>()
     private let openTCPLock = NSLock()
 
@@ -842,7 +767,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         openTCPLock.unlock()
     }
 
-    // true when this call is the one that may close the flow
     private func claimTCPFlowClose(_ flow: NEAppProxyTCPFlow) -> Bool {
         let key = ObjectIdentifier(flow)
         openTCPLock.lock()
@@ -852,15 +776,12 @@ class AppProxyProvider: NETransparentProxyProvider {
             return false
         }
         closedTCPFlows.insert(key)
-        // bounded so the tombstones can't grow with flow churn
         if closedTCPFlows.count > 512 {
             closedTCPFlows.removeAll()
         }
         return true
     }
 
-    // drops every flow that is still running on the old proxy list so the apps
-    // open fresh connections and match against the new one
     private func resetOpenFlows(reason: String) {
         openTCPLock.lock()
         let tcpFlows = openTCPFlows
@@ -882,7 +803,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             teardownUDP(flow)
         }
 
-        // handshakes still in flight belong to the old config too
         sweepHandshakes(all: true)
 
         log("Closed \(closed) TCP and \(udpFlows.count) UDP flow(s): \(reason)", level: "INFO")
@@ -931,7 +851,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         _ = completeHandshake(connection)
         connection.cancel()
         unregisterLiveFlow(flow)
-        // a config reset may have closed this flow already
         guard claimTCPFlowClose(flow) else { return }
         flow.closeReadWithError(error)
         flow.closeWriteWithError(error)
@@ -975,7 +894,7 @@ class AppProxyProvider: NETransparentProxyProvider {
                     if let entry = logBuffer[logHead] {
                         logsToSend.append(entry.toDict())
                     }
-                    logBuffer[logHead] = nil  // release the drained entry
+                    logBuffer[logHead] = nil
                     logHead = (logHead + 1) % AppProxyProvider.logCapacity
                     logCount -= 1
                 }
@@ -989,8 +908,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             if let enabled = message["enabled"] as? Bool {
                 engineEnabled = enabled
                 if !enabled {
-                    // pausing has to release the connections that are already
-                    // proxied, otherwise they keep flowing through the proxy
                     resetOpenFlows(reason: "engine paused")
                 }
                 completionHandler?(try? JSONSerialization.data(withJSONObject: ["status": "ok"]))
@@ -1022,13 +939,9 @@ class AppProxyProvider: NETransparentProxyProvider {
                         type: type, host: host, port: port,
                         username: configDict["proxyUsername"] as? String,
                         password: configDict["proxyPassword"] as? String,
-                        // an app that doesn't send the key keeps the old behavior (ip)
                         sendDomain: configDict["sendDomainToProxy"] as? Bool ?? false
                     )
                 }
-                // a changed proxy list or default invalidates every flow that is
-                // still running on the old one. the reset waits for setRules so
-                // the reconnecting flows already match the new rule list.
                 let changed = defaultProxyId != previousDefault || storedProxyConfigs != previousConfigs
                 if changed { pendingFlowReset = true }
                 proxyLock.unlock()
@@ -1062,9 +975,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             }
         
         case "setRules":
-            // replace the whole rule list in one step. the old way was clearRules
-            // followed by one addRule per rule, and any connection that arrived
-            // in between was matched against a half-built list (so it went direct)
             guard let raw = message["rules"] as? [[String: Any]] else {
                 completionHandler?(try? JSONSerialization.data(withJSONObject: ["status": "error", "message": "Invalid rules payload"]))
                 return
@@ -1084,9 +994,6 @@ class AppProxyProvider: NETransparentProxyProvider {
                 return (rule, item.matcher)
             }
             rulesLock.unlock()
-            // both halves of the config are in place now, so flows still running
-            // on the previous proxy can be dropped and will reconnect against
-            // the new one instead of keeping the old exit ip
             let signature = (try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]))
                 .map { String(decoding: $0, as: UTF8.self) } ?? ""
             let wantsLocalhost = built.contains { $0.rule.enabled && $0.rule.localhostViaProxy && $0.rule.action != "DIRECT" && $0.rule.action != "BLOCK" }
@@ -1122,13 +1029,10 @@ class AppProxyProvider: NETransparentProxyProvider {
             completionHandler?(try? JSONSerialization.data(withJSONObject: response))
         
         case "clearConfig":
-            // drop the stored proxy configs so credentials don't sit in memory after stop
             engineEnabled = false
             proxyLock.lock()
             storedProxyConfigs.removeAll()
             warnedKeys.removeAll()
-            // leaving the old default id behind made the next setProxyConfigs
-            // compare against a default that no longer exists
             defaultProxyId = ""
             configLoaded = false
             pendingFlowReset = false
@@ -1175,7 +1079,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         let metaData = flow.metaData
         let processPath = metaData.sourceAppSigningIdentifier
         
-        // never proxy our own traffic, it would loop
         if processPath == "dev.anyproxy.app" || processPath == "dev.anyproxy.app.extension" {
             return false
         }
@@ -1204,8 +1107,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         let processName = identity?.name
         let displayName = processName ?? processPath
         
-        // domains that resolved to this ip (from the dns proxy), used for domain
-        // rules and to show the hostname in the log instead of the raw ip
         let domains = DNSMapStore.shared.domains(forIP: destination)
         let logDest = domains.first ?? destination
 
@@ -1217,9 +1118,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             return true
         }
 
-        // rules are always evaluated. a proxy config is only needed by a rule that
-        // routes to one, BLOCK and DIRECT rules work without any (they used to be
-        // skipped whenever no proxy was configured, so a lone BLOCK rule did nothing)
         let matchedRule = findMatchingRule(bundleId: processPath, processName: processName, executablePath: identity?.path, ancestorPaths: identity?.ancestorPaths ?? [], destination: destination, port: portNum, connectionProtocol: .tcp, checkIpPort: true, domains: domains)
 
         if let rule = matchedRule {
@@ -1244,7 +1142,6 @@ class AppProxyProvider: NETransparentProxyProvider {
                     flow.closeWriteWithError(FlowFailure.refused)
                     return true
                 }
-                // never loop traffic addressed to the local proxy server itself
                 if isLoopback && Self.isLoopbackAddress(config.host) && portNum == UInt16(config.port) {
                     return false
                 }
@@ -1281,7 +1178,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         }
     }
 
-    // human readable label for the connection log, e.g. SOCKS5 127.0.0.1:1080
     private func proxyLabel(_ config: StoredProxyConfig) -> String {
         return "\(config.type.uppercased()) \(config.host):\(config.port)"
     }
@@ -1306,8 +1202,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             return true
         }
         
-        // rules first: udp BLOCK and DIRECT need no proxy at all. only a rule that
-        // sends udp through a proxy needs a socks5 one (http proxies can't carry udp)
         proxyLock.lock()
         let hasAnySocks5 = storedProxyConfigs.values.contains { $0.type.lowercased() == "socks5" }
         proxyLock.unlock()
@@ -1322,7 +1216,6 @@ class AppProxyProvider: NETransparentProxyProvider {
                 return false
             case "BLOCK":
                 sendLogToApp(protocol: "UDP", pid: pid, process: displayName, destination: "unknown", port: "unknown", proxy: "BLOCK")
-                // a handled flow that is never closed stays pinned in the extension
                 flow.closeReadWithError(FlowFailure.refused)
                 flow.closeWriteWithError(FlowFailure.refused)
                 return true
@@ -1344,13 +1237,10 @@ class AppProxyProvider: NETransparentProxyProvider {
                 let label = proxyLabel(socks5Config)
                 flow.open(withLocalEndpoint: nil) { [weak self] error in
                     guard let self = self else { return }
-                    // a closed flow here is normal churn (quic opening and dropping
-                    // udp/443 flows constantly), nothing to do and not worth logging
                     if error != nil {
                         return
                     }
                     self.registerLiveFlow(flow, pid: pid, process: displayName, destIp: "0.0.0.0", host: "UDP association", port: 0, isUdp: true, proxyLabel: label)
-                    // pass the resolved display name (curl), not the raw signing id (curl-<hash>)
                     self.proxyUDPFlowViaSOCKS5(flow, displayName: displayName, socksHost: socks5Config.host, socksPort: socks5Config.port, username: socks5Config.username, password: socks5Config.password)
                 }
                 return true
@@ -1380,8 +1270,6 @@ class AppProxyProvider: NETransparentProxyProvider {
                 flow.closeWriteWithError(FlowFailure.refused)
                 return true
             }
-            // no rule matched. as before, only log it when udp proxying is possible
-            // at all, otherwise every mDNS/NTP flow would fill the log
             if hasAnySocks5 {
                 sendLogToApp(protocol: "UDP", pid: pid, process: displayName, destination: "unknown", port: "unknown", proxy: "Direct")
             }
@@ -1389,8 +1277,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         }
     }
     
-    // handshake failed before an association existed, so drop the control
-    // connection and close the flow instead of leaking them
     private func failUDPHandshake(_ clientFlow: NEAppProxyUDPFlow, _ tcpConnection: NWTCPConnection, _ reason: String) {
         unregisterLiveFlow(clientFlow)
         log(reason, level: "ERROR")
@@ -1404,7 +1290,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         let tcpConnection = createTCPConnection(to: proxyEndpoint, enableTLS: false, tlsParameters: nil, delegate: nil)
         armHandshakeTimeout(flow: clientFlow, connection: tcpConnection)
 
-        // offer username/password auth when we have credentials, same as the tcp path
         let useAuth = (username != nil && password != nil)
         let greeting: [UInt8] = useAuth ? [0x05, 0x02, 0x00, 0x02] : [0x05, 0x01, 0x00]
 
@@ -1508,7 +1393,6 @@ class AppProxyProvider: NETransparentProxyProvider {
                     self.failUDPHandshake(clientFlow, tcpConnection, "SOCKS5 UDP ASSOCIATE rejected, REP=0x\(String(format: "%02x", rep)) (\(self.socksReplyReason(rep)))")
                 case .success(let data):
                     let (parsedHost, relayPort) = self.parseSOCKS5Address(from: data, offset: 3)
-                    // many socks servers reply 0.0.0.0 meaning "reuse the control connection host"
                     let relayHost = (parsedHost == "0.0.0.0" || parsedHost == "::" || parsedHost.isEmpty) ? socksHost : parsedHost
                     guard relayPort != 0 else {
                         self.failUDPHandshake(clientFlow, tcpConnection, "SOCKS5 UDP ASSOCIATE returned no relay port")
@@ -1521,13 +1405,11 @@ class AppProxyProvider: NETransparentProxyProvider {
     }
 
     private enum SOCKS5Reply {
-        case success(Data)       // the whole reply, VER REP RSV ATYP BND.ADDR BND.PORT
-        case rejected(UInt8)     // REP != 0
+        case success(Data)
+        case rejected(UInt8)
         case failed(String)
     }
 
-    // reads exactly n bytes, never more, so nothing the server sends after what we
-    // asked for (a banner from a server-first protocol) is consumed here
     private func readExact(_ connection: NWTCPConnection, _ n: Int, completion: @escaping (Data?, Error?) -> Void) {
         connection.readMinimumLength(n, maximumLength: n) { data, error in
             if let error = error { completion(nil, error); return }
@@ -1536,10 +1418,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         }
     }
 
-    // reads one SOCKS5 reply. the length depends on the address type (10 bytes for
-    // ipv4, 22 for ipv6, variable for a domain), reading a fixed 10 used to leave
-    // part of an ipv6/domain reply in the client's data and could swallow the
-    // first bytes the real server sent
     private func readSOCKS5Reply(_ connection: NWTCPConnection, completion: @escaping (SOCKS5Reply) -> Void) {
         readExact(connection, 4) { [weak self] header, error in
             guard let self = self else { return }
@@ -1571,9 +1449,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         }
     }
 
-    // reads an http proxy's reply up to the end of its headers. returns the status
-    // code and whatever the server already sent after the headers, which belongs to
-    // the tunnel and has to reach the client first
     private func readHTTPConnectResponse(_ connection: NWTCPConnection, buffer: Data = Data(), completion: @escaping (Int?, Data, String) -> Void) {
         connection.readMinimumLength(1, maximumLength: 8192) { [weak self] data, error in
             guard let self = self else { return }
@@ -1598,7 +1473,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         }
     }
 
-    // human readable name for a socks5 REP code, from RFC 1928
     private func socksReplyReason(_ rep: UInt8) -> String {
         switch rep {
         case 0x01: return "general failure"
@@ -1656,17 +1530,12 @@ class AppProxyProvider: NETransparentProxyProvider {
         let existing = udpAssociations[clientFlow]
         udpAssociations[clientFlow] = association
         udpLock.unlock()
-        // if the app reused a flow, drop the stale association first
         existing?.release()
 
         readAndForwardClientUDP(association)
         readAndForwardRelayUDP(association)
-        // note: we deliberately don't read the control connection to detect close.
-        // holding a strong ref keeps the associate alive, and reading it risks a
-        // spurious teardown that would EPIPE the app's udp socket.
     }
 
-    // idempotent, cancels both channels and closes the flow exactly once
     private func teardownUDP(_ flow: NEAppProxyUDPFlow) {
         unregisterLiveFlow(flow)
         udpLock.lock()
@@ -1693,9 +1562,6 @@ class AppProxyProvider: NETransparentProxyProvider {
                 return
             }
 
-            // nil or empty datagrams with no error = flow closed for reading.
-            // re-arming on empty spins at 100% cpu because the read completes
-            // immediately forever once the flow is closed (issue #89 / pr #90)
             guard let datagrams = datagrams, let endpoints = endpoints, !datagrams.isEmpty else {
                 self.teardownUDP(clientFlow)
                 return
@@ -1715,7 +1581,6 @@ class AppProxyProvider: NETransparentProxyProvider {
                     continue
                 }
 
-                // log each distinct destination once, cap the set so it can't grow forever
                 if !association.loggedDestinations.contains(destHost) {
                     if association.loggedDestinations.count < 64 {
                         association.loggedDestinations.insert(destHost)
@@ -1731,7 +1596,6 @@ class AppProxyProvider: NETransparentProxyProvider {
                     if association.headerCache.count < UDPAssociation.cacheLimit { association.headerCache[key] = built }
                     header = built
                 }
-                // a udp payload can be up to ~65507 bytes, don't drop mtu-sized quic packets
                 if let header = header, datagrams[i].count <= 65507 {
                     var packet = Data(capacity: header.count + datagrams[i].count)
                     packet.append(header)
@@ -1763,8 +1627,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             guard let self = self, let association = association else { return }
 
             if let error = error {
-                // stop reading the relay but don't close the app's flow, let it
-                // time out on its own instead of getting a hard EPIPE
                 self.log("UDP relay error: \(error.localizedDescription)", level: "ERROR")
                 return
             }
@@ -1800,7 +1662,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         }, maxDatagrams: 32)
     }
     
-    // the socks5 udp request header for one destination, the payload follows it
     private func socks5UDPHeader(destHost: String, destPort: UInt16) -> Data? {
         var header = Data()
         header.append(contentsOf: [0, 0])
@@ -1813,7 +1674,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             header.append(0x04)
             header.append(contentsOf: ipv6.rawValue)
         } else {
-            // length prefix must be the utf8 byte count, not the character count
             let hostBytes = Array(destHost.utf8)
             guard hostBytes.count <= 255 else {
                 self.log("Domain name too long: \(hostBytes.count) bytes", level: "ERROR")
@@ -1832,7 +1692,6 @@ class AppProxyProvider: NETransparentProxyProvider {
     private func decapsulateSOCKS5UDPWithEndpoint(datagram: Data, association: UDPAssociation) -> (Data, String, UInt16)? {
         guard datagram.count > 10 else { return nil }
 
-        // byte 2 is FRAG, we don't reassemble so drop any fragmented datagram
         guard datagram[2] == 0x00 else { return nil }
 
         let atyp = datagram[3]
@@ -1841,8 +1700,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         var destPort: UInt16 = 0
 
         if atyp == 0x01 {
-            // ipv4 is 4 bytes + 2 port, already covered by count > 10. the dotted
-            // string is cached by the raw 6 bytes, a flow talks to few peers
             let raw = (UInt64(datagram[4]) << 40) | (UInt64(datagram[5]) << 32) | (UInt64(datagram[6]) << 24)
                 | (UInt64(datagram[7]) << 16) | (UInt64(datagram[8]) << 8) | UInt64(datagram[9])
             if let hit = association.endpointCache[raw] {
@@ -1857,7 +1714,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             }
             headerLen += 6
         } else if atyp == 0x04 {
-            // ipv6 needs 16 bytes + 2 port
             guard datagram.count >= 22 else { return nil }
             var ipv6Parts: [String] = []
             for i in 0..<8 {
@@ -1869,7 +1725,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             destPort = (UInt16(datagram[20]) << 8) | UInt16(datagram[21])
             headerLen += 18
         } else if atyp == 0x03 {
-            // byte 4 is the domain length, then the domain, then 2 port bytes
             guard datagram.count >= 6 else { return nil }
             let domainLen = Int(datagram[4])
             guard datagram.count >= 5 + domainLen + 2 else { return nil }
@@ -1886,13 +1741,9 @@ class AppProxyProvider: NETransparentProxyProvider {
         return (Data(payload), destHost, destPort)
     }
     
-    // how long a DNS answer stays good enough to name a destination for the proxy
     private static let dnsNameMaxAge: TimeInterval = 300
 
     private func proxyTCPFlow(_ flow: NEAppProxyTCPFlow, destination originalDestination: String, port: UInt16, config: StoredProxyConfig) {
-        // "let proxy resolve DNS", per proxy like the windows app: when the app
-        // resolved this address through our DNS proxy, ask the proxy for the name
-        // (socks5 domain address / CONNECT host:port) and fall back to the ip
         var destination = originalDestination
         if config.sendDomain,
            IPv4Address(originalDestination) != nil || IPv6Address(originalDestination) != nil,
@@ -1901,7 +1752,6 @@ class AppProxyProvider: NETransparentProxyProvider {
         }
         let proxyEndpoint = NWHostEndpoint(hostname: config.host, port: String(config.port))
         let type = config.type.lowercased()
-        // Use system trust and the proxy hostname, not the CONNECT destination.
         let proxyConnection = createTCPConnection(to: proxyEndpoint, enableTLS: type == "https", tlsParameters: nil, delegate: nil)
         armHandshakeTimeout(flow: flow, connection: proxyConnection)
 
@@ -2060,7 +1910,6 @@ class AppProxyProvider: NETransparentProxyProvider {
     }
     
     private func handleHTTPProxy(clientFlow: NEAppProxyTCPFlow, proxyConnection: NWTCPConnection, destination: String, port: UInt16, username: String?, password: String?) {
-        // ipv6 literals must be bracketed in the request line and Host header
         let host = IPv6Address(destination) != nil ? "[\(destination)]" : destination
         var request = "CONNECT \(host):\(port) HTTP/1.1\r\n"
         request += "Host: \(host):\(port)\r\n"
@@ -2090,8 +1939,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             
             self?.readHTTPConnectResponse(proxyConnection) { [weak self] status, leftover, detail in
                 guard let self = self else { return }
-                // any 2xx opens the tunnel, a "200" somewhere else in the reply
-                // (407 with Content-Length: 200) used to count as success
                 if let status = status, (200...299).contains(status) {
                     self.relayData(clientFlow: clientFlow, proxyConnection: proxyConnection, initialData: leftover)
                 } else {
@@ -2112,8 +1959,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             }
             
             self?.relayClientToProxy(clientFlow: clientFlow, proxyConnection: proxyConnection)
-            // bytes the proxy sent right behind its reply are the start of the
-            // server's data, deliver them before the normal relay takes over
             if let initial = initialData, !initial.isEmpty {
                 self?.addFlowBytes(clientFlow, sentDelta: 0, recvDelta: Int64(initial.count))
                 clientFlow.write(initial) { [weak self] error in
@@ -2133,7 +1978,6 @@ class AppProxyProvider: NETransparentProxyProvider {
     private func relayClientToProxy(clientFlow: NEAppProxyTCPFlow, proxyConnection: NWTCPConnection) {
         clientFlow.readData { [weak self] data, error in
             if let error = error {
-                // ignore expected errors
                 let code = (error as NSError).code
                 if code != 57 && code != 54 && code != 89 {
                     self?.log("Client read error: \(error.localizedDescription)", level: "ERROR")
@@ -2143,12 +1987,6 @@ class AppProxyProvider: NETransparentProxyProvider {
             }
             
             guard let data = data, !data.isEmpty else {
-                // the client finished sending (FIN). macOS closes the flow in
-                // both directions at that point (the system log shows "Closing
-                // writes" right after the EOF), so a reply can't be delivered
-                // to a client that half-closes. send a FIN upstream so the request
-                // is flushed cleanly, then tear down after a short grace instead
-                // of cancelling mid-flush.
                 proxyConnection.writeClose()
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + AppProxyProvider.halfCloseTimeout) { [weak self] in
                     self?.closeRelay(clientFlow, proxyConnection)
@@ -2219,14 +2057,11 @@ class AppProxyProvider: NETransparentProxyProvider {
                     continue
                 }
             } else if m.hasHostFilter || m.hasPortFilter {
-                // UDP flow has no initial destination here, so any host/port-filtered rule cannot match
                 continue
             }
 
             if rule.excludeProcess {
                 if m.matchesProcess(flowProcess) {
-                    // Process is explicitly excluded from this rule: allow later rules to match it,
-                    // but if none do, keep it DIRECT instead of falling back to defaultProxyId.
                     if rule.action != "DIRECT" && rule.action != "BLOCK" && excludedBy == nil {
                         excludedBy = rule
                     }

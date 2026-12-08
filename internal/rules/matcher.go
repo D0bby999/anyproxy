@@ -12,7 +12,6 @@ import (
 	"github.com/D0bby999/anyproxy/internal/pbprofile"
 )
 
-// FlowProcess holds pre-lowercased process identity strings for a flow.
 type FlowProcess struct {
 	candidates []procCandidate
 }
@@ -84,7 +83,6 @@ type hostPattern struct {
 	domainApex string
 }
 
-// Matcher is the pre-parsed, allocation-free form of a single ProxyRule.
 type Matcher struct {
 	Rule            pbprofile.ProxyRule
 	processAll      bool
@@ -100,7 +98,6 @@ type Matcher struct {
 func NewMatcher(rule pbprofile.ProxyRule) *Matcher {
 	m := &Matcher{Rule: rule, excludeProcess: rule.ExcludeProcess}
 
-	// 1. Process patterns
 	pRaw := strings.TrimSpace(rule.ProcessNames)
 	if pRaw == "" || pRaw == "*" {
 		m.processAll = true
@@ -119,7 +116,6 @@ func NewMatcher(rule pbprofile.ProxyRule) *Matcher {
 		}
 	}
 
-	// 2. Host & Domain patterns
 	combined := rule.CombinedHosts()
 	if combined == "" || combined == "*" {
 		m.hostAll = true
@@ -138,7 +134,6 @@ func NewMatcher(rule pbprofile.ProxyRule) *Matcher {
 		}
 	}
 
-	// 3. Port patterns
 	ptRaw := strings.TrimSpace(rule.TargetPorts)
 	if ptRaw == "" || ptRaw == "*" {
 		m.portAll = true
@@ -168,7 +163,6 @@ func compileHostPattern(raw string) hostPattern {
 	hp := hostPattern{raw: raw}
 	low := strings.ToLower(strings.TrimSpace(raw))
 
-	// CIDR: e.g. 10.0.0.0/8 or 2001:db8::/32
 	if strings.IndexByte(low, '/') >= 0 {
 		if pfx, err := netip.ParsePrefix(low); err == nil {
 			hp.isCIDR = true
@@ -177,7 +171,6 @@ func compileHostPattern(raw string) hostPattern {
 		}
 	}
 
-	// IPv4/IPv6 range: e.g. 10.0.0.1-10.0.0.254 or 2001:db8::1-2001:db8::ff
 	if dash := strings.IndexByte(low, '-'); dash >= 0 {
 		a1, err1 := netip.ParseAddr(strings.TrimSpace(low[:dash]))
 		a2, err2 := netip.ParseAddr(strings.TrimSpace(low[dash+1:]))
@@ -191,7 +184,6 @@ func compileHostPattern(raw string) hostPattern {
 		}
 	}
 
-	// IPv6 pattern (contains ':')
 	if strings.IndexByte(low, ':') >= 0 {
 		if strings.HasSuffix(low, "*") {
 			trimmed := strings.TrimSuffix(low, "*")
@@ -222,21 +214,18 @@ func compileHostPattern(raw string) hostPattern {
 		}
 	}
 
-	// Exact IPv4
 	if addr, err := netip.ParseAddr(low); err == nil {
 		hp.isExactIP = true
 		hp.exactAddr = addr.Unmap()
 		return hp
 	}
 
-	// IPv4 octet wildcard/range: e.g. 192.168.1.* or 10.1-5.*.*
 	if octets, ok := parseV4Octets(low); ok {
 		hp.isV4Octets = true
 		hp.v4Octets = octets
 		return hp
 	}
 
-	// Domain glob: e.g. *.github.com, github.com, api?.example.org
 	hp.domainGlob = low
 	if strings.HasPrefix(low, "*.") {
 		hp.domainApex = low[2:]
@@ -275,7 +264,7 @@ func parseV4Octets(s string) ([4]v4OctetRange, bool) {
 
 func (m *Matcher) MatchesProcess(flow FlowProcess) bool {
 	if m.processAll {
-		return !m.excludeProcess // exclude with * means "match nothing"
+		return !m.excludeProcess
 	}
 	matched := false
 	for _, cand := range flow.candidates {
@@ -324,7 +313,6 @@ func (m *Matcher) MatchesHost(ip string, domains []string) bool {
 			return true
 		}
 		if hp.domainGlob != "" {
-			// If ip itself was passed as a hostname, check it too
 			if addrErr != nil && ip != "" {
 				lowIP := strings.ToLower(ip)
 				if GlobMatch(hp.domainGlob, lowIP) || (hp.domainApex != "" && lowIP == hp.domainApex) {
@@ -382,7 +370,6 @@ func matchHostIP(hp hostPattern, addr netip.Addr) bool {
 	return false
 }
 
-// GlobMatch performs wildcard matching with '*' (0 or more chars) and '?' (any single char).
 func GlobMatch(pattern, text string) bool {
 	pi, ti := 0, 0
 	star, mark := -1, 0
@@ -424,9 +411,6 @@ func splitList(s string, allowNewline bool) []string {
 	return out
 }
 
-// SplitHostAndDomainTokens separates a combined host/domain pattern string into
-// semicolon-separated IP patterns (target_hosts) and domain patterns (target_domains)
-// for drivers such as ProxyBridgeCore.dll that take separate IP and domain lists.
 func SplitHostAndDomainTokens(combined string) (ipHosts, domainHosts string) {
 	combined = strings.TrimSpace(combined)
 	if combined == "" || combined == "*" {
@@ -453,17 +437,15 @@ func SplitHostAndDomainTokens(combined string) (ipHosts, domainHosts string) {
 	return ipHosts, domainHosts
 }
 
-// FlowInput describes an intercepted connection or datagram flow to evaluate.
 type FlowInput struct {
 	Process   FlowProcess
 	DestIP    string
 	Domains   []string
 	DestPort  uint16
-	Protocol  pbprofile.RuleProtocol // ProtoTCP or ProtoUDP
-	CheckHost bool                   // false on macOS UDP where NEAppProxyUDPFlow has no initial remote IP/port
+	Protocol  pbprofile.RuleProtocol
+	CheckHost bool
 }
 
-// Decision is the result of evaluating a FlowInput against the Engine's ordered rules.
 type Decision struct {
 	Matched       bool
 	RuleID        string
@@ -472,7 +454,6 @@ type Decision struct {
 	ProxyConfigID string
 }
 
-// Engine evaluates an ordered list of compiled rules (first match wins).
 type Engine struct {
 	matchers      []*Matcher
 	hasDomainRule bool
@@ -512,7 +493,6 @@ func (e *Engine) Evaluate(in FlowInput) Decision {
 			}
 		}
 		if !m.MatchesProcess(in.Process) {
-			// An app excluded from a PROXY rule must stay DIRECT, not fall through to the default proxy.
 			if m.excludeProcess && m.Rule.Action == pbprofile.ActionProxy && excludedBy == nil {
 				excludedBy = m
 			}

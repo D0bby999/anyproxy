@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package dnsmap parses DNS responses (A, AAAA, CNAME chains) and maintains a
-// bounded IP -> domain-name cache for domain rule matching and SendDomainToProxy.
 package dnsmap
 
 import (
@@ -10,9 +8,6 @@ import (
 	"strings"
 )
 
-// IsSafeHostname reports whether name is a safe ASCII hostname (letters,
-// digits, '.', '-', '_'), length 1..253, not starting or ending with '.', and
-// not an IPv4 or IPv6 literal.
 func IsSafeHostname(name string) bool {
 	if len(name) == 0 || len(name) > 253 {
 		return false
@@ -41,10 +36,6 @@ func IsSafeHostname(name string) bool {
 	return true
 }
 
-// ParseResponse extracts the queried domain name and any resolved A/AAAA IP
-// addresses from a raw RFC 1035 DNS wire-format message. It follows CNAME
-// chains starting at the question name sounrelated records cannot poison the
-// mapping.
 func ParseResponse(b []byte) (domain string, ips []string, ok bool) {
 	if len(b) < 12 {
 		return "", nil, false
@@ -59,7 +50,7 @@ func ParseResponse(b []byte) (domain string, ips []string, ok bool) {
 	if !ok || next+4 > len(b) {
 		return "", nil, false
 	}
-	i = next + 4 // skip QTYPE + QCLASS
+	i = next + 4
 
 	for q := 1; q < qdCount; q++ {
 		next, ok = skipName(b, i)
@@ -102,7 +93,6 @@ func ParseResponse(b []byte) (domain string, ips []string, ok bool) {
 		i = rdpos + rdlen
 	}
 
-	// Resolve CNAME chain (up to 16 hops) even if CNAME records are out of order.
 	for pass := 0; pass < 16; pass++ {
 		added := false
 		for _, r := range records {

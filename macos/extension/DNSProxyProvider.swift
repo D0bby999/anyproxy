@@ -1,12 +1,6 @@
 import NetworkExtension
 
-// Intercepts system DNS, forwards each query to the real resolver, and records
-// the resulting IP -> domain mapping so the transparent proxy can match rules by
-// domain. DoH/DoT that an app does itself is not visible here (by design).
 class DNSProxyProvider: NEDNSProxyProvider {
-    // one udp session per (flow, resolver), reused for every query on that flow.
-    // the system resolver keeps a handful of long-lived flows, so this replaces a
-    // socket per query with a few sockets total
     private final class FlowSessions {
         private var sessions: [String: NWUDPSession] = [:]
         private let lock = NSLock()
@@ -41,7 +35,6 @@ class DNSProxyProvider: NEDNSProxyProvider {
     private let statesLock = NSLock()
 
     override func startProxy(options: [String: Any]?, completionHandler: @escaping (Error?) -> Void) {
-        // start with a clean map so old browsing domains don't linger on disk
         DNSMapStore.shared.clear()
         ProviderDiagnostics.note("DNS proxy starting")
         completionHandler(nil)
@@ -59,7 +52,6 @@ class DNSProxyProvider: NEDNSProxyProvider {
     }
 
     override func handleNewFlow(_ flow: NEAppProxyFlow) -> Bool {
-        // only proxy udp dns, let tcp dns (large responses) pass through untouched
         guard let udp = flow as? NEAppProxyUDPFlow else { return false }
         udp.open(withLocalEndpoint: nil) { [weak self] error in
             guard error == nil, let self = self else {
@@ -103,10 +95,8 @@ class DNSProxyProvider: NEDNSProxyProvider {
         }
     }
 
-    // forward one query to its resolver over the flow's shared session
     private func forward(query: Data, to server: NWHostEndpoint, on flow: NEAppProxyUDPFlow, state: FlowSessions) {
         let session = state.session(for: server, create: { createUDPSession(to: server, from: nil) }, onNew: { fresh in
-            // replies are parsed for the ip -> domain map, then handed back to the app
             fresh.setReadHandler({ responses, _ in
                 guard let responses = responses else { return }
                 for response in responses {
@@ -121,7 +111,6 @@ class DNSProxyProvider: NEDNSProxyProvider {
     }
 }
 
-// Minimal DNS message parser: pulls the queried name and its A/AAAA answers.
 enum DNSParser {
     static func parse(_ data: Data) -> (domain: String, ips: [String])? {
         let b = [UInt8](data)
@@ -133,9 +122,8 @@ enum DNSParser {
 
         var i = 12
         guard let qname = readName(b, &i), i + 4 <= b.count else { return nil }
-        i += 4 // QTYPE + QCLASS
+        i += 4
 
-        // skip any extra questions (rare)
         if qdCount > 1 {
             for _ in 1..<qdCount {
                 guard skipName(b, &i), i + 4 <= b.count else { return nil }
@@ -166,7 +154,6 @@ enum DNSParser {
         return ips.isEmpty ? nil : (qname.lowercased(), ips)
     }
 
-    // reads a name into a string, following compression pointers
     private static func readName(_ b: [UInt8], _ i: inout Int) -> String? {
         var labels: [String] = []
         var j = i
@@ -194,7 +181,6 @@ enum DNSParser {
         return labels.joined(separator: ".")
     }
 
-    // advances the offset past a name without decoding it
     private static func skipName(_ b: [UInt8], _ i: inout Int) -> Bool {
         var j = i
         while j < b.count {

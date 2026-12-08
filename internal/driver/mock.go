@@ -11,7 +11,6 @@ import (
 	"github.com/D0bby999/anyproxy/internal/pbprofile"
 )
 
-// MockDriver holds the in-memory driver state shared by SysProxyDriver and unit tests.
 type MockDriver struct {
 	mu      sync.RWMutex
 	started bool
@@ -27,7 +26,6 @@ type MockDriver struct {
 	logs    *flows.LogManager
 }
 
-// NewMockDriver creates an in-process driver using the provided DNS cache, flow tracker, and log manager.
 func NewMockDriver(backend string, dns *dnsmap.Store, tracker *flows.Tracker, logs *flows.LogManager) *MockDriver {
 	if backend == "" {
 		backend = "loopback-dev"

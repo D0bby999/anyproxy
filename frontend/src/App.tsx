@@ -73,8 +73,6 @@ export default function App() {
     const wantAct = !isCompact && curPage === 'activity'
     try {
       const [st, fl, cl, al, ph] = await Promise.all([
-        // the driver can lose the tunnel on its own, so keep reading the real
-        // status instead of trusting the last command the ui sent
         app.Status(),
         active ? app.GetFlows(100) : null,
         active && wantConn ? app.GetConnectionLogs(100) : null,

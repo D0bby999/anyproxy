@@ -75,7 +75,6 @@ func TestServiceEndToEnd(t *testing.T) {
 		t.Fatalf("StartEngine: %v", err)
 	}
 
-	// Add a proxy with a password
 	prof, err := svc.SaveProxy(pbprofile.ProxyConfig{
 		Name:              "Work SOCKS",
 		Type:              pbprofile.ProxyType("socks5"),
@@ -93,7 +92,6 @@ func TestServiceEndToEnd(t *testing.T) {
 	}
 	proxyID := prof.Proxies[0].ID
 
-	// Add two rules and reorder them
 	prof, err = svc.SaveRule(pbprofile.ProxyRule{
 		Name:         "Block Telemetry",
 		ProcessNames: "*",
@@ -123,7 +121,6 @@ func TestServiceEndToEnd(t *testing.T) {
 	}
 	r2ID := prof.Rules[1].ID
 
-	// Reject empty/wildcard ProcessNames when ExcludeProcess is enabled
 	if _, err := svc.SaveRule(pbprofile.ProxyRule{
 		Name:           "Bad Exclude",
 		ProcessNames:   "*",
@@ -138,13 +135,11 @@ func TestServiceEndToEnd(t *testing.T) {
 		t.Fatal("expected SaveRule error for ExcludeProcess with wildcard '*'")
 	}
 
-	// Move r2 above r1
 	prof, err = svc.MoveRule(r2ID, -1)
 	if err != nil || prof.Rules[0].ID != r2ID || prof.Rules[1].ID != r1ID {
 		t.Fatalf("MoveRule failed: %+v, err=%v", prof.Rules, err)
 	}
 
-	// Export profile with passwords and import into a new profile
 	exported, err := svc.ExportProfileJSON("", true)
 	if err != nil {
 		t.Fatalf("ExportProfileJSON: %v", err)
@@ -353,7 +348,6 @@ func TestProfileSwitchReroutesTraffic(t *testing.T) {
 	var proxyPort int
 	fmt.Sscanf(proxyPortStr, "%d", &proxyPort)
 
-	// Profile 1: "ProxyProfile"
 	_, err = svc.CreateProfile("ProxyProfile")
 	if err != nil {
 		t.Fatal(err)
@@ -372,7 +366,6 @@ func TestProfileSwitchReroutesTraffic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Profile 2: "EmptyProfile"
 	_, err = svc.CreateProfile("EmptyProfile")
 	if err != nil {
 		t.Fatal(err)
@@ -389,7 +382,6 @@ func TestProfileSwitchReroutesTraffic(t *testing.T) {
 		_, _ = conn.Read(buf)
 	}
 
-	// Switch to ProxyProfile
 	if _, err := svc.SwitchProfile("ProxyProfile"); err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +390,6 @@ func TestProfileSwitchReroutesTraffic(t *testing.T) {
 		t.Fatalf("expected proxyHits=1 on ProxyProfile, got %d", proxyHits)
 	}
 
-	// Switch to EmptyProfile
 	if _, err := svc.SwitchProfile("EmptyProfile"); err != nil {
 		t.Fatal(err)
 	}
@@ -422,8 +413,6 @@ func TestEffectiveDefaultProxyID(t *testing.T) {
 	}
 }
 
-// "Default proxy" in the rule editor must not be frozen into a concrete id at
-// save time, otherwise changing the default proxy leaves the rule behind
 func TestSaveRuleKeepsDefaultProxyLateBound(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -496,9 +485,6 @@ func TestSavedRulePendingUntilDriverAcceptsRetry(t *testing.T) {
 	}
 }
 
-// When Default Route is Direct (""), the driver and inbound proxy must receive
-// an empty DefaultProxyID so unmatched apps stay Direct, while explicit PROXY
-// rules without a pinned ProxyConfigID still resolve to the fallback proxy.
 func TestSyncProfileRespectsDirectDefaultRoute(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -555,7 +541,6 @@ func TestSyncProfileRespectsDirectDefaultRoute(t *testing.T) {
 		t.Fatalf("stored rule ProxyConfigID = %q, want empty (still late-bound)", active.Rules[0].ProxyConfigID)
 	}
 
-	// Unmatched process through inbound must go Direct (never hit the upstream proxy).
 	conn, err := net.Dial("tcp", svc.InboundAddr())
 	if err != nil {
 		t.Fatal(err)

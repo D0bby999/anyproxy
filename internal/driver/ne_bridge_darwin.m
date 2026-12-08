@@ -76,7 +76,6 @@ int anyproxy_ne_available(const char *extBundleID) {
 
 static NETransparentProxyManager *s_cachedManager = nil;
 
-// Waits for sema without deadlocking main-queue completion handlers when called on the main thread.
 static BOOL wait_sema(dispatch_semaphore_t sema, double timeoutSec) {
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:timeoutSec];
     if ([NSThread isMainThread]) {
@@ -93,11 +92,6 @@ static BOOL wait_sema(dispatch_semaphore_t sema, double timeoutSec) {
     return dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeoutSec * NSEC_PER_SEC))) == 0;
 }
 
-// Spins until the tunnel reaches the wanted state, or the deadline passes.
-// This is the missing wait from the stop/start race: the tunnel transitions
-// asynchronously, so returning right after startVPNTunnel/stopVPNTunnel meant
-// the Go side could push a config into an extension that was not running yet,
-// or re-enable one that was still tearing down.
 static BOOL wait_tunnel_status(NETunnelProviderSession *session, BOOL wantConnected, double timeoutSec) {
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:timeoutSec];
     while (true) {
@@ -228,7 +222,6 @@ int anyproxy_ne_start(const char *extBundleID, const char *localizedName, char *
             return -1;
         }
 
-        // Configure NEDNSProxyManager before starting the tunnel so DNS resolutions are captured immediately.
         NEDNSProxyManager *dns = [NEDNSProxyManager sharedManager];
         dispatch_semaphore_t dnsSema = dispatch_semaphore_create(0);
         __block BOOL dnsSaved = NO;
@@ -273,15 +266,12 @@ int anyproxy_ne_start(const char *extBundleID, const char *localizedName, char *
         }
         s_cachedManager = manager;
 
-        // already up (start called twice, or the engine was resumed): do not
-        // tear down a working tunnel just to start it again
         if (manager.connection.status == NEVPNStatusConnected) {
             return 0;
         }
 
         NSError *startErr = nil;
         if (![manager.connection startVPNTunnelAndReturnError:&startErr]) {
-            // Auto-repair stale NetworkExtension configuration once (#282)
             dispatch_semaphore_t rmSema = dispatch_semaphore_create(0);
             [manager removeFromPreferencesWithCompletionHandler:^(NSError *rmErr) {
                 dispatch_semaphore_signal(rmSema);
@@ -307,9 +297,6 @@ int anyproxy_ne_start(const char *extBundleID, const char *localizedName, char *
             }
         }
 
-        // the tunnel reports Connected only after the provider applied its
-        // network settings. pushConfig runs right after this returns and used
-        // to race an extension that had not started yet.
         NETunnelProviderSession *session = (NETunnelProviderSession *)manager.connection;
         if (!wait_tunnel_status(session, YES, 15.0)) {
             [manager.connection stopVPNTunnel];
@@ -335,9 +322,6 @@ int anyproxy_ne_stop(char *errBuf, int errLen) {
             NEVPNStatus before = session.status;
             if (before != NEVPNStatusDisconnected && before != NEVPNStatusInvalid) {
                 [manager.connection stopVPNTunnel];
-                // wait for the teardown to finish: startVPNTunnel on the next
-                // toggle used to run against a tunnel that was still stopping,
-                // which left a live extension with an empty config
                 if (!wait_tunnel_status(session, NO, 10.0)) {
                     timedOut = YES;
                 }

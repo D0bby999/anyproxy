@@ -43,7 +43,6 @@ export const providers: Provider[] = [
 
 const logos = import.meta.glob<string>('../assets/partners/*.{png,svg}', { eager: true, import: 'default' })
 
-/** Returns the bundled provider logo SVG or PNG URL if present. */
 export function providerLogo(p: Provider): string | undefined {
   return logos[`../assets/partners/${p.id}.svg`] ?? logos[`../assets/partners/${p.id}.png`]
 }

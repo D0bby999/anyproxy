@@ -58,7 +58,6 @@ func TestSwapRealBundle(t *testing.T) {
 		t.Fatal("CleanStale left the old app")
 	}
 
-	// A tampered bundle is refused and the installed app remains intact.
 	bad := filepath.Join(root, "bad")
 	_ = exec.Command("/usr/bin/ditto", built, filepath.Join(bad, bundleName)).Run()
 	_ = os.WriteFile(filepath.Join(bad, bundleName, "Contents", "MacOS", "AnyProxy"), []byte("evil"), 0o700)

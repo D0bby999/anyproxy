@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ProxyConfig } from '../types'
 
-// Parse common proxy paste formats without including credentials in errors or generated names:
-// - host:port[:user:pass]
-// - host:port@user:pass
-// - [scheme://][user:pass@]host:port[/][#CustomName]
 export function parseProxy(line: string, defaultScheme: 'auto' | 'http' | 'https' | 'socks5' = 'auto'): ProxyConfig | null {
   let input = line.trim()
   if (!input) return null
@@ -20,7 +16,6 @@ export function parseProxy(line: string, defaultScheme: 'auto' | 'http' | 'https
     input = input.slice(0, hashIdx).trim()
   }
 
-  // Convert host:port@user:pass (when no @ precedes host:port) to host:port:user:pass
   const hostPortAtCreds = /^(?:(https?|socks5h?):\/\/)?(\[[^\]\s]+\]|[^:\s/@?#]+):(\d{1,5})@([^/\s]+)\/?$/i.exec(input)
   if (hostPortAtCreds) {
     const [, sch, h, p, creds] = hostPortAtCreds

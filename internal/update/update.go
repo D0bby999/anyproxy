@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package update checks for new AnyProxy releases against an update manifest
-// or GitHub Releases, comparing versions and providing release metadata.
 package update
 
 import (
@@ -22,22 +20,17 @@ import (
 	"time"
 )
 
-// Current is the running build's semantic version string.
 var Current = "1.0.0"
 
-// DefaultManifestURL is the default endpoint hosting latest.json.
-// Overridable at runtime via the ANYPROXY_UPDATE_URL environment variable.
 var DefaultManifestURL = "https://github.com/D0bby999/anyproxy/releases/latest/download/latest.json"
 
 const EnvManifestURL = "ANYPROXY_UPDATE_URL"
 
-// Asset describes a single platform's downloadable artifact.
 type Asset struct {
 	URL    string `json:"url"`
 	SHA256 string `json:"sha256,omitempty"`
 }
 
-// Manifest represents the latest.json release descriptor.
 type Manifest struct {
 	Version string           `json:"version"`
 	Date    string           `json:"date,omitempty"`
@@ -45,7 +38,6 @@ type Manifest struct {
 	Assets  map[string]Asset `json:"assets,omitempty"`
 }
 
-// ReleaseInfo is the user-facing status returned to the GUI and CLI.
 type ReleaseInfo struct {
 	CurrentVersion    string `json:"currentVersion"`
 	LatestVersion     string `json:"latestVersion"`
@@ -57,10 +49,8 @@ type ReleaseInfo struct {
 	Error             string `json:"error,omitempty"`
 }
 
-// Progress reports downloaded and total bytes (total is -1 when unknown).
 type Progress func(done, total int64)
 
-// GetManifestURL returns the configured update endpoint.
 func GetManifestURL() string {
 	if env := strings.TrimSpace(os.Getenv(EnvManifestURL)); env != "" {
 		return env
@@ -68,7 +58,6 @@ func GetManifestURL() string {
 	return DefaultManifestURL
 }
 
-// CheckForUpdates retrieves the latest release manifest and compares versions.
 func CheckForUpdates(ctx context.Context, customURL string) (ReleaseInfo, error) {
 	m, err := fetchManifest(ctx, customURL)
 	if err != nil {
@@ -107,7 +96,6 @@ func CheckForUpdates(ctx context.Context, customURL string) (ReleaseInfo, error)
 	}, nil
 }
 
-// Platform returns the manifest asset key for the current OS and architecture.
 func Platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
 func fetchManifest(ctx context.Context, customURL string) (Manifest, error) {
@@ -144,7 +132,6 @@ func fetchManifest(ctx context.Context, customURL string) (Manifest, error) {
 	return m, nil
 }
 
-// AssetFor returns the validated platform asset from m.
 func (m Manifest) AssetFor(platform string) (Asset, error) {
 	a, ok := m.Assets[platform]
 	if !ok || strings.TrimSpace(a.URL) == "" {
@@ -171,7 +158,6 @@ func isAllowedAssetURL(raw string) bool {
 	return strings.EqualFold(u.Scheme, "http") && (host == "127.0.0.1" || host == "localhost" || host == "::1")
 }
 
-// Download fetches a into dir, verifies its SHA-256 checksum, and returns the local file path.
 func Download(ctx context.Context, c *http.Client, a Asset, dir string, progress Progress) (string, error) {
 	if c == nil {
 		c = &http.Client{Timeout: 15 * time.Minute}
@@ -235,8 +221,6 @@ func (p *progressReader) Read(b []byte) (int, error) {
 	return n, err
 }
 
-// Install fetches the newest release, verifies its SHA-256, and invokes the OS installer.
-// The caller should quit the running application when Install returns nil.
 func Install(ctx context.Context, customURL string, stagingDir string, progress Progress) (Manifest, error) {
 	m, err := fetchManifest(ctx, customURL)
 	if err != nil {
@@ -261,8 +245,6 @@ func Install(ctx context.Context, customURL string, stagingDir string, progress 
 	return m, nil
 }
 
-// CompareVersions compares two semver-like strings (e.g. "1.2.3" vs "1.2.0").
-// Returns 1 if v1 > v2, -1 if v1 < v2, and 0 if equal.
 func CompareVersions(v1, v2 string) int {
 	v1 = strings.TrimPrefix(strings.TrimSpace(v1), "v")
 	v2 = strings.TrimPrefix(strings.TrimSpace(v2), "v")
@@ -298,7 +280,6 @@ func CompareVersions(v1, v2 string) int {
 	return 0
 }
 
-// ValidateManifest verifies that a manifest contains required version information.
 func ValidateManifest(m *Manifest) error {
 	if m == nil {
 		return errors.New("manifest is nil")

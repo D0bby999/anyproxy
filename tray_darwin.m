@@ -31,7 +31,6 @@ static NSImage *anyproxyCreateMenuBarIcon(BOOL active) {
 		[ink setFill];
 		[ink setStroke];
 
-		// Curled tail
 		NSBezierPath *tail = [NSBezierPath bezierPath];
 		[tail moveToPoint:NSMakePoint(142.0, 222.0)];
 		[tail curveToPoint:NSMakePoint(82.0, 255.0)
@@ -50,7 +49,6 @@ static NSImage *anyproxyCreateMenuBarIcon(BOOL active) {
 		[tail setLineCapStyle:NSLineCapStyleRound];
 		[tail stroke];
 
-		// Legs
 		NSBezierPath *legs = [NSBezierPath bezierPath];
 		[legs moveToPoint:NSMakePoint(161.0, 222.0)];
 		[legs lineToPoint:NSMakePoint(153.0, 266.0)];
@@ -63,7 +61,6 @@ static NSImage *anyproxyCreateMenuBarIcon(BOOL active) {
 		[legs setLineJoinStyle:NSLineJoinStyleRound];
 		[legs stroke];
 
-		// Body, crest, snout
 		NSBezierPath *body = [NSBezierPath bezierPath];
 		[body moveToPoint:NSMakePoint(124.0, 218.0)];
 		[body curveToPoint:NSMakePoint(187.0, 153.0)
@@ -95,7 +92,6 @@ static NSImage *anyproxyCreateMenuBarIcon(BOOL active) {
 		[body closePath];
 		[body fill];
 
-		// Eye cutout
 		[[NSGraphicsContext currentContext] setCompositingOperation:NSCompositingOperationClear];
 		NSBezierPath *eye = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(264.0, 157.0, 22.0, 22.0)];
 		[eye fill];
@@ -212,7 +208,6 @@ static BOOL anyproxyDictBool(NSDictionary *dict, NSString *key) {
 
 	[_menu addItem:[NSMenuItem separatorItem]];
 
-	// Active Proxy submenu
 	NSMenuItem *proxyParent = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"Active Proxy: %@", activeProxyText]
 	                                                     action:nil
 	                                              keyEquivalent:@""];
@@ -251,7 +246,6 @@ static BOOL anyproxyDictBool(NSDictionary *dict, NSString *key) {
 	[proxyParent setSubmenu:proxyMenu];
 	[_menu addItem:proxyParent];
 
-	// Profile submenu
 	NSMenuItem *profileParent = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"Profile: %@", activeProfile]
 	                                                       action:nil
 	                                                keyEquivalent:@""];

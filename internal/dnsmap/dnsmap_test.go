@@ -13,7 +13,6 @@ import (
 )
 
 func TestDNSMapStoreUpstreamVectors(t *testing.T) {
-	// Use 1024 capacity to match macOS DNSMapStore.swift test vectors.
 	s := New(1024)
 
 	s.Record("A.Example.com", []string{"1.1.1.1", "2606::1"}, 100)
@@ -51,7 +50,6 @@ func TestDNSMapStoreUpstreamVectors(t *testing.T) {
 		t.Fatalf("clear failed: %v", got)
 	}
 
-	// LatestDomain ("SendDomainToProxy")
 	s.Record("a.example.com", []string{"1.1.1.1"}, 100)
 	s.Record("b.example.com", []string{"1.1.1.1"}, 110)
 	if got := s.LatestDomain("1.1.1.1", 300, 120); got != "b.example.com" {
@@ -96,7 +94,6 @@ func TestDNSMapStoreUpstreamVectors(t *testing.T) {
 		t.Fatalf("ip literal is not a name: %q", got)
 	}
 
-	// Concurrent read/write race check
 	var wg sync.WaitGroup
 	for w := 0; w < 8; w++ {
 		wg.Add(1)
@@ -112,13 +109,7 @@ func TestDNSMapStoreUpstreamVectors(t *testing.T) {
 }
 
 func TestParseDNSResponseWithCNAMEChain(t *testing.T) {
-	// Build a DNS response packet:
-	// Question: www.shop.test (A)
-	// Answer 1: www.shop.test -> CNAME cdn.edge.net
-	// Answer 2: cdn.edge.net  -> A 198.51.100.7
-	// Answer 3: unrelated.org -> A 203.0.113.99 (must be ignored!)
 	var pkt []byte
-	// Header: ID=0x1234, Flags=0x8180, QD=1, AN=3, NS=0, AR=0
 	pkt = append(pkt, 0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00)
 	encName := func(n string) []byte {
 		var out []byte
@@ -129,20 +120,16 @@ func TestParseDNSResponseWithCNAMEChain(t *testing.T) {
 		out = append(out, 0)
 		return out
 	}
-	// Question: www.shop.test, QTYPE=A(1), QCLASS=IN(1)
 	pkt = append(pkt, encName("www.shop.test")...)
 	pkt = append(pkt, 0x00, 0x01, 0x00, 0x01)
 
-	// Answer 1: pointer to offset 12 (0xC00C), TYPE=CNAME(5), CLASS=IN(1), TTL=60, RDATA=cdn.edge.net
 	cnameRdata := encName("cdn.edge.net")
 	pkt = append(pkt, 0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, byte(len(cnameRdata)))
 	pkt = append(pkt, cnameRdata...)
 
-	// Answer 2: cdn.edge.net, TYPE=A(1), CLASS=IN(1), TTL=60, RDLEN=4, 198.51.100.7
 	pkt = append(pkt, encName("cdn.edge.net")...)
 	pkt = append(pkt, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 198, 51, 100, 7)
 
-	// Answer 3: unrelated.org, TYPE=A(1), CLASS=IN(1), TTL=60, RDLEN=4, 203.0.113.99
 	pkt = append(pkt, encName("unrelated.org")...)
 	pkt = append(pkt, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 203, 0, 113, 99)
 

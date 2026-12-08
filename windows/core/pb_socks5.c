@@ -1,12 +1,6 @@
 #include "pb_internal.h"
 
-// SOCKS5: CONNECT (IPv4/IPv6/domain) and UDP ASSOCIATE.
 
-// Read and validate a SOCKS5 CONNECT reply accoring to RFC 1928
-// Goal -  The proxy picks the BND.ADDR
-// type in its reply  seperatly of the request's ATYP few proxies answer an IPv6 CONNECT with a 4-byte IPv4 0.0.0.0 BND.addr
-//  parse the 4-byte header
-// (VER REP RSV ATYP) and then drain the variable-length BND.ADDR + BND.PORT by ATYP
 int socks5_read_connect_reply(SOCKET s, int *reply)
 {
     unsigned char hdr[4];
@@ -23,17 +17,13 @@ int socks5_read_connect_reply(SOCKET s, int *reply)
         if (recv_n(s, (char*)&dlen, 1) != 1) return -1;
         drain = (int)dlen + 2;
     }
-    else return -1;   // unknown ATYP
+    else return -1;
 
-    unsigned char scratch[270];   // max drain = 255 + 2 (domain) < 270
+    unsigned char scratch[270];
     if (drain > 0 && recv_n(s, (char*)scratch, drain) != drain) return -1;
     return 0;
 }
 
-// Explains a failed CONNECT. reply == -1 means no reply was read at all (the proxy closed the
-// connection or timed out during the handshake); otherwise it is the RFC 1928 REP code.
-// Identical messages repeat in bursts (a browser retrying a destination the proxy cannot
-// reach), so the same line is collapsed for a few seconds instead of flooding the log.
 static void socks5_log_connect_failure(const char *kind, const char *dest, UINT16 port, int reply)
 {
     static SRWLOCK lk = SRWLOCK_INIT;
@@ -82,7 +72,6 @@ static void socks5_log_connect_failure(const char *kind, const char *dest, UINT1
     log_message("%s", line);
 }
 
-// SOCKS5 CONNECT with ATYP_DOMAIN
 
 int socks5_connect_domain(SOCKET s, const char *hostname, UINT16 dest_port, const PROXY_CONFIG *cfg)
 {
@@ -113,7 +102,6 @@ int socks5_connect_domain(SOCKET s, const char *hostname, UINT16 dest_port, cons
     }
     else if (buf[1] != SOCKS5_AUTH_NONE) return -1;
 
-    // Build CONNECT request with ATYP_DOMAIN
     size_t hlen = strnlen_s(hostname, 255);
     if (hlen == 0 || hlen > 255) return -1;
 
@@ -147,9 +135,9 @@ int socks5_connect(SOCKET s, UINT32 dest_ip, UINT16 dest_port, const PROXY_CONFI
     buf[0] = SOCKS5_VERSION;
     if (use_auth)
     {
-        buf[1] = 0x02;  // Number of methods
+        buf[1] = 0x02;
         buf[2] = SOCKS5_AUTH_NONE;
-        buf[3] = 0x02;  // Username/password auth
+        buf[3] = 0x02;
         if (send(s, (char*)buf, 4, 0) != 4)
         {
             log_message("SOCKS5: Failed to send auth methods");
@@ -158,7 +146,7 @@ int socks5_connect(SOCKET s, UINT32 dest_ip, UINT16 dest_port, const PROXY_CONFI
     }
     else
     {
-        buf[1] = 0x01;  // Number of methods
+        buf[1] = 0x01;
         buf[2] = SOCKS5_AUTH_NONE;
         if (send(s, (char*)buf, 3, 0) != 3)
         {
@@ -174,8 +162,7 @@ int socks5_connect(SOCKET s, UINT32 dest_ip, UINT16 dest_port, const PROXY_CONFI
         return -1;
     }
 
-    // Handle authentication
-    if (buf[1] == 0x02)  // Username/password required
+    if (buf[1] == 0x02)
     {
         if (!use_auth)
         {
@@ -183,7 +170,6 @@ int socks5_connect(SOCKET s, UINT32 dest_ip, UINT16 dest_port, const PROXY_CONFI
             return -1;
         }
 
-        // Send username/password (RFC 1929)
         size_t user_len = strnlen_s(cfg->username, sizeof(cfg->username));
         size_t pass_len = strnlen_s(cfg->password, sizeof(cfg->password));
         if (user_len > 255 || pass_len > 255)
@@ -192,7 +178,7 @@ int socks5_connect(SOCKET s, UINT32 dest_ip, UINT16 dest_port, const PROXY_CONFI
             return -1;
         }
 
-        buf[0] = 0x01;  // Version of username/password auth
+        buf[0] = 0x01;
         buf[1] = (unsigned char)user_len;
         memcpy(&buf[2], cfg->username, user_len);
         buf[2 + user_len] = (unsigned char)pass_len;
@@ -286,8 +272,6 @@ int socks5_connect_v6(SOCKET s, const UINT8 dest_ip6[16], UINT16 dest_port, cons
 
     if (send(s, (char*)buf, 22, 0) != 22) return -1;
 
-    // The proxy may reply with any BND.ADDR type (often IPv4 0.0.0.0), not necessarily
-    // IPv6 - so parse the reply by ATYP instead of demanding a fixed 22-byte response.
     int reply;
     if (socks5_read_connect_reply(s, &reply) != 0)
     {
@@ -370,15 +354,11 @@ int socks5_udp_associate_with_config(SOCKET s, struct sockaddr_in *relay_addr, c
     if (send(s, (char*)buf, 10, 0) != 10)
         return -1;
 
-    // Reply: VER REP RSV ATYP BND.ADDR BND.PORT. The proxy picks the BND.ADDR type
-    // independently (RFC 1928), and the reply can split across TCP segments - so read
-    // the 4-byte header first, then the bound endpoint by ATYP. We relay UDP over IPv4,
-    // so an IPv4 bound endpoint is required (0.0.0.0 is handled by the caller).
     unsigned char rep[4];
     if (recv_n(s, (char*)rep, 4) != 4 || rep[0] != SOCKS5_VERSION || rep[1] != 0x00)
         return -1;
     if (rep[3] != SOCKS5_ATYP_IPV4)
-        return -1;   // non-IPv4 relay endpoint can't be used by the IPv4 UDP send socket
+        return -1;
     unsigned char ap[6];
     if (recv_n(s, (char*)ap, 6) != 6)
         return -1;
@@ -390,7 +370,6 @@ int socks5_udp_associate_with_config(SOCKET s, struct sockaddr_in *relay_addr, c
     return 0;
 }
 
-// connect UDP ASSOCIATE with SOCKS5 proxy (per proxy config)
 BOOL establish_udp_associate_for_config(PROXY_CONFIG *cfg)
 {
     if (cfg == NULL || cfg->host[0] == '\0' || cfg->port == 0)
@@ -398,7 +377,6 @@ BOOL establish_udp_associate_for_config(PROXY_CONFIG *cfg)
     if (cfg->type != PROXY_TYPE_SOCKS5)
         return FALSE;
 
-    // Prevent retry spam - only try every 1 second per config
     ULONGLONG now = GetTickCount64();
     if (now - cfg->last_udp_attempt < 1000)
     {
@@ -408,7 +386,6 @@ BOOL establish_udp_associate_for_config(PROXY_CONFIG *cfg)
 
     cfg->last_udp_attempt = now;
 
-    // Close existing connections if any
     if (cfg->udp_tcp_ctrl != INVALID_SOCKET)
     {
         closesocket(cfg->udp_tcp_ctrl);
@@ -420,7 +397,6 @@ BOOL establish_udp_associate_for_config(PROXY_CONFIG *cfg)
         cfg->udp_send_sock = INVALID_SOCKET;
     }
 
-    // Create TCP control connection
     SOCKET tcp_sock = socket(AF_INET, SOCK_STREAM, 0);
     if (tcp_sock == INVALID_SOCKET)
         return FALSE;
@@ -440,9 +416,6 @@ BOOL establish_udp_associate_for_config(PROXY_CONFIG *cfg)
     socks_addr.sin_addr.s_addr = socks5_ip;
     socks_addr.sin_port = htons(cfg->port);
 
-    // Bounded connect: a dead/unreachable proxy config fails in ~2s instead of stalling
-    // the single-threaded relay for the full OS SYN timeout (~21s), which was delaying
-    // real packets that use a *different*, working proxy config.
     if (connect_with_timeout(tcp_sock, (struct sockaddr *)&socks_addr, sizeof(socks_addr), 2000) == SOCKET_ERROR)
     {
         closesocket(tcp_sock);
@@ -455,30 +428,21 @@ BOOL establish_udp_associate_for_config(PROXY_CONFIG *cfg)
         return FALSE;
     }
 
-    // Many SOCKS5 servers return 0.0.0.0 as BND.ADDR in
-    // the UDP ASSOCIATE reply as per RFC 1928 says "use the same address
-    // as the TCP control connection".  sendto(0.0.0.0:PORT) fails with
-    // WSAEADDRNOTAVAIL (10049), so replace it with the proxy's resolved IP.
     if (cfg->udp_relay_addr.sin_addr.s_addr == INADDR_ANY)
         cfg->udp_relay_addr.sin_addr.s_addr = socks5_ip;
 
-    // haandshake completed remove the 3second timeout so the control socket stays open indefinitely
-    // keepalives below will detect actual disconnection.
     DWORD zero_timeout = 0;
     setsockopt(tcp_sock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&zero_timeout, sizeof(zero_timeout));
     setsockopt(tcp_sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&zero_timeout, sizeof(zero_timeout));
 
-    // we can enable TCP keepalives so the SOCKS5 proxy dont idleclose the control
-    // connection (few proxies terminate it after 60 second of silence, killing UDP ASSOCIATE).
     BOOL ka_on = TRUE;
     setsockopt(tcp_sock, SOL_SOCKET, SO_KEEPALIVE, (const char*)&ka_on, sizeof(ka_on));
-    struct tcp_keepalive ka = { 1, 10000, 2000 }; // idle 10s, retry every 2s
+    struct tcp_keepalive ka = { 1, 10000, 2000 };
     DWORD ka_bytes;
     WSAIoctl(tcp_sock, SIO_KEEPALIVE_VALS, &ka, sizeof(ka), NULL, 0, &ka_bytes, NULL, NULL);
 
     cfg->udp_tcp_ctrl = tcp_sock;
 
-    // create UDP socket for sending to SOCKS5 proxy
     cfg->udp_send_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (cfg->udp_send_sock == INVALID_SOCKET)
     {

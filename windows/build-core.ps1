@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Downloads WinDivert 2.2.2 and compiles ProxyBridgeCore.dll beside AnyProxy.exe.
 param(
     [string]$OutDir = "build/bin",
     [string]$WinDivertDir = "$env:TEMP\WinDivert-2.2.2-A"

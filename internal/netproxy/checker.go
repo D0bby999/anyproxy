@@ -14,7 +14,6 @@ import (
 	"time"
 )
 
-// StepStatus represents the status of an individual proxy diagnostic step.
 type StepStatus string
 
 const (
@@ -25,7 +24,6 @@ const (
 	StepSkip    StepStatus = "skip"
 )
 
-// CheckStep represents one step of the 5-step Proxy Checker.
 type CheckStep struct {
 	Step      int        `json:"step"`
 	Name      string     `json:"name"`
@@ -34,7 +32,6 @@ type CheckStep struct {
 	Message   string     `json:"message"`
 }
 
-// CheckReport is the aggregated result of CheckProxyEx.
 type CheckReport struct {
 	ProxyID    string      `json:"proxyId"`
 	ProxyName  string      `json:"proxyName"`
@@ -53,14 +50,6 @@ type CheckReport struct {
 	FinishedAt string      `json:"finishedAt"`
 }
 
-// CheckProxyEx executes the 5-step diagnostic proxy check matching ProxyBridge's Proxy Checker:
-//  1. TCP reachability to proxy host:port
-//  2. Proxy authentication & tunnel setup to targetHost:targetPort
-//  3. HTTP probe over tunnel (or banner check)
-//  4. 3x sequential tunnel setup latency measurement (min/avg/max ms)
-//  5. SOCKS5 UDP ASSOCIATE probe (warning if unsupported on SOCKS5; skipped on HTTP/HTTPS)
-//
-// If emit is non-nil, it is called as each step completes so the UI or CLI can stream live progress.
 func CheckProxyEx(ctx context.Context, u Upstream, targetHost string, targetPort uint16, emit func(CheckStep)) CheckReport {
 	if strings.TrimSpace(targetHost) == "" {
 		targetHost = "www.google.com"
@@ -86,7 +75,6 @@ func CheckProxyEx(ctx context.Context, u Upstream, targetHost string, targetPort
 		}
 	}
 
-	// Step 1: TCP Reachability to Proxy Server
 	t0 := time.Now()
 	d := net.Dialer{Timeout: 8 * time.Second}
 	rawConn, err := d.DialContext(ctx, "tcp", u.Addr())
@@ -111,7 +99,6 @@ func CheckProxyEx(ctx context.Context, u Upstream, targetHost string, targetPort
 		Message:   fmt.Sprintf("Connected to %s in %d ms", u.Addr(), tcpMs),
 	})
 
-	// Step 2: Proxy Handshake & Tunnel Setup
 	t1 := time.Now()
 	step2Ctx, cancel2 := context.WithTimeout(ctx, 10*time.Second)
 	tunConn, err := u.DialTCP(step2Ctx, targetHost, targetHost, targetPort)
@@ -136,7 +123,6 @@ func CheckProxyEx(ctx context.Context, u Upstream, targetHost string, targetPort
 		Message:   fmt.Sprintf("%s tunnel established to %s in %d ms", u.NormalizedType(), targetStr, tunMs),
 	})
 
-	// Step 3: HTTP Request/Response Probe over Tunnel
 	t2 := time.Now()
 	_ = tunConn.SetDeadline(time.Now().Add(8 * time.Second))
 	probeReq := fmt.Sprintf("HEAD / HTTP/1.1\r\nHost: %s\r\nUser-Agent: AnyProxy/1.0\r\nConnection: close\r\n\r\n", targetHost)
@@ -170,7 +156,6 @@ func CheckProxyEx(ctx context.Context, u Upstream, targetHost string, targetPort
 		})
 	}
 
-	// Step 4: 3x Sequential Tunnel Setup Latency Measurement
 	const samples = 3
 	var minMs, maxMs, sumMs int64
 	var okSamples int64
@@ -213,7 +198,6 @@ func CheckProxyEx(ctx context.Context, u Upstream, targetHost string, targetPort
 		})
 	}
 
-	// Step 5: SOCKS5 UDP ASSOCIATE Probe
 	if u.NormalizedType() == "SOCKS5" {
 		t5 := time.Now()
 		uCtx, uCancel := context.WithTimeout(ctx, 8*time.Second)
@@ -266,7 +250,6 @@ var (
 	geoLookupUseTLS = true
 )
 
-// LookupExitLocation probes the proxy's external IP and 2-letter country code over the tunnel.
 func LookupExitLocation(ctx context.Context, u Upstream) (string, string) {
 	lCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()

@@ -11,10 +11,6 @@ import (
 
 var bufPool = sync.Pool{New: func() any { b := make([]byte, 32*1024); return &b }}
 
-// Pipe relays bytes bidirectionally between client and upstream until either side
-// closes or neither direction transfers data for idleTimeout.
-// onSent is invoked for bytes written from client -> upstream.
-// onRecv is invoked for bytes written from upstream -> client.
 func Pipe(client, upstream net.Conn, onSent, onRecv func(int64)) (sentTotal, recvTotal int64) {
 	var last atomic.Int64
 	last.Store(time.Now().UnixNano())

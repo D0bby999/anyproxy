@@ -11,7 +11,6 @@
 .drag { --wails-draggable: drag; }
 .nodrag { --wails-draggable: no-drag; }
 
-/* Sidebar */
 .sidebar {
   flex: 0 0 var(--sidebar-w);
   width: var(--sidebar-w);
@@ -328,7 +327,6 @@ button.enginechip:hover {
   background: var(--surface-hover);
 }
 
-/* Main content frame */
 .main {
   flex: 1;
   min-width: 0;
@@ -379,7 +377,6 @@ button.enginechip:hover {
   overflow: auto;
 }
 
-/* Cards */
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -400,10 +397,6 @@ button.enginechip:hover {
   overflow: hidden;
 }
 
-/* ─────────────────────────────────────────────────────────────
-   AnyProfile Table Pattern: .tablewrap, .table, th/td, cellname, col-actions
-   Fixed column layout & text truncating
-   ───────────────────────────────────────────────────────────── */
 .tablewrap {
   flex: 1;
   min-height: 0;
@@ -482,7 +475,6 @@ button.enginechip:hover {
   gap: 6px;
 }
 
-/* AnyProfile cellname: primary bold label + sub/mono details */
 .cellname {
   min-width: 0;
 }
@@ -515,7 +507,6 @@ button.enginechip:hover {
   text-overflow: ellipsis;
 }
 
-/* Truncating helper for table cells */
 .ellipsis-text {
   display: block;
   max-width: 100%;
@@ -524,7 +515,6 @@ button.enginechip:hover {
   white-space: nowrap;
 }
 
-/* Traffic stack (sent & received in a single vertical cell) */
 .traffic-stack {
   display: flex;
   flex-direction: column;
@@ -535,11 +525,7 @@ button.enginechip:hover {
 .traffic-stack .tx { color: var(--accent-ink); }
 .traffic-stack .rx { color: var(--success-ink); }
 
-/* ─────────────────────────────────────────────────────────────
-   Specific Table Column Widths (Fixed layout protection)
-   ───────────────────────────────────────────────────────────── */
 
-/* 1. Routing Rules Table */
 .table.rules th.col-no, .table.rules td.col-no { width: 50px; }
 .table.rules th.col-name, .table.rules td.col-name { width: 19%; }
 .table.rules th.col-apps, .table.rules td.col-apps { width: 17%; }
@@ -600,7 +586,6 @@ button.enginechip:hover {
   font-size: var(--t-xs);
 }
 
-/* Rules toolbar & shared search input */
 .rules-toolbar {
   display: flex;
   align-items: center;
@@ -664,7 +649,6 @@ button.enginechip:hover {
   margin: 10px 0 4px;
 }
 
-/* Fail-closed Proxy Health Alert Banner */
 .health-alert-bar {
   display: flex;
   align-items: center;
@@ -697,7 +681,6 @@ button.enginechip:hover {
   font-size: var(--t-xs);
 }
 
-/* Inline Rule Simulator */
 .btn.active-toggle {
   color: var(--accent-ink);
   background: var(--accent-soft);
@@ -745,7 +728,6 @@ button.enginechip:hover {
   font-weight: 700;
 }
 
-/* Leak & Protection Check Dialog */
 .dialog.leakdialog {
   width: min(540px, 100%);
   height: auto;
@@ -829,7 +811,6 @@ button.enginechip:hover {
 .leak-row-copy span { font-size: var(--t-xs); color: var(--muted); line-height: 1.45; }
 .leak-note { margin: 0; }
 
-/* 2. Proxies Table */
 .table.proxies th.col-name, .table.proxies td.col-name { width: 22%; }
 .table.proxies th.col-type, .table.proxies td.col-type { width: 78px; }
 .table.proxies th.col-server, .table.proxies td.col-server { width: 23%; }
@@ -840,7 +821,6 @@ button.enginechip:hover {
 .table.proxies th.col-actions, .table.proxies td.col-actions { width: 164px; text-align: right; }
 .table tbody tr.clickable-row { cursor: pointer; }
 
-/* 3. Live Flows Table */
 .table.flows th.col-proc, .table.flows td.col-proc { width: 15%; }
 .table.flows th.col-dest, .table.flows td.col-dest { width: 18%; }
 .table.flows th.col-proto, .table.flows td.col-proto { width: 72px; }
@@ -850,7 +830,6 @@ button.enginechip:hover {
 .table.flows th.col-state, .table.flows td.col-state { width: 102px; }
 .table.flows th.col-actions, .table.flows td.col-actions { width: 248px; text-align: right; }
 
-/* 4. Connection Logs Table */
 .table.connection-logs th.col-time, .table.connection-logs td.col-time { width: 92px; font-variant-numeric: tabular-nums; }
 .table.connection-logs th.col-proc, .table.connection-logs td.col-proc { width: 16%; }
 .table.connection-logs th.col-dest, .table.connection-logs td.col-dest { width: 21%; }
@@ -859,12 +838,10 @@ button.enginechip:hover {
 .table.connection-logs th.col-rule, .table.connection-logs td.col-rule { width: 14%; }
 .table.connection-logs th.col-actions, .table.connection-logs td.col-actions { width: 176px; text-align: right; }
 
-/* 5. Activity Table */
 .table.activity th.col-time, .table.activity td.col-time { width: 110px; }
 .table.activity th.col-level, .table.activity td.col-level { width: 90px; }
 .table.activity th.col-msg, .table.activity td.col-msg { width: auto; }
 
-/* Proxy import and provider directory */
 .proxy-import { flex: 0 0 auto; padding: 12px 16px; gap: 8px; }
 .proxy-import h2 { font-size: 14px; }
 .proxy-import p { margin: 2px 0 0; color: var(--muted); font-size: var(--t-xs); }
@@ -874,7 +851,6 @@ button.enginechip:hover {
 .proxy-import .proxy-import-result { margin: 0; color: var(--ink-soft); }
 .proxy-list { flex: 1 0 200px; }
 
-/* AnyProfile portal dialog & partner directory */
 .backdrop {
   position: fixed;
   inset: 0;
@@ -965,7 +941,6 @@ button.enginechip:hover {
   .backdrop, .dialog { animation: none !important; }
 }
 
-/* AnyProfile Empty State */
 .tablewrap > .emptystate {
   box-sizing: border-box;
   min-height: 100%;
@@ -1007,7 +982,6 @@ button.enginechip:hover {
   margin-top: 10px;
 }
 
-/* Status Bar */
 .statusbar {
   height: var(--statusbar-h);
   min-height: var(--statusbar-h);
@@ -1035,7 +1009,6 @@ button.enginechip:hover {
 .statusbar .stat-dot.off { background: var(--faint); }
 .statusbar .stat-dot.warn { background: var(--warn); }
 
-/* Dialogs & Overlays */
 .dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -1083,7 +1056,6 @@ button.enginechip:hover {
   background: var(--surface-sunken);
 }
 
-/* Toasts */
 .toasts {
   position: fixed;
   right: 16px;
@@ -1120,7 +1092,6 @@ button.enginechip:hover {
 .toast.error::before { background: var(--danger); }
 .toast.info::before { background: var(--accent); }
 
-/* Rule editor dialog & selected application chips */
 .dialog.ruledialog {
   width: min(680px, 100%);
   height: auto;
@@ -1444,9 +1415,6 @@ button.enginechip:hover {
   .rule-advanced-summary { display: none; }
 }
 
-/* ─────────────────────────────────────────────────────────────
-   Compact / Phone Widget Mode (336×620)
-   ───────────────────────────────────────────────────────────── */
 .compact-shell {
   height: 100%;
   display: flex;
@@ -1742,9 +1710,6 @@ button.enginechip:hover {
   white-space: nowrap;
 }
 
-/* ─────────────────────────────────────────────────────────────
-   Settings Page & Switch Control
-   ───────────────────────────────────────────────────────────── */
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1868,7 +1833,6 @@ button.enginechip:hover {
   padding: 10px 12px;
 }
 
-/* Accessible toggle switch (uses semantic green per app-screens rules) */
 .switch {
   position: relative;
   flex: 0 0 auto;

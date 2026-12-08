@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package inbound implements a local dual-protocol (SOCKS5 and HTTP CONNECT)
-// forward proxy server, allowing AnyProfile, browsers, curl, and CLI tools
-// to route traffic through AnyProxy's rule engine without requiring OS-level
-// driver interception (NetworkExtension or WinDivert).
 package inbound
 
 import (
@@ -29,10 +25,8 @@ import (
 	"github.com/D0bby999/anyproxy/internal/secrets"
 )
 
-// DefaultListenAddr is the default local forward proxy endpoint.
 const DefaultListenAddr = "127.0.0.1:10800"
 
-// Config configures the Inbound Proxy Server.
 type Config struct {
 	ListenAddr      string
 	Vault           secrets.Store
@@ -42,7 +36,6 @@ type Config struct {
 	ProcessResolver ProcessResolverFunc
 }
 
-// Server is the local proxy listener accepting SOCKS5 and HTTP CONNECT.
 type Server struct {
 	mu         sync.RWMutex
 	listenAddr string
@@ -63,7 +56,6 @@ type Server struct {
 	conns   map[net.Conn]struct{}
 }
 
-// NewServer creates a new Inbound Server instance.
 func NewServer(cfg Config) *Server {
 	addr := cfg.ListenAddr
 	if addr == "" {
@@ -87,7 +79,6 @@ func NewServer(cfg Config) *Server {
 	}
 }
 
-// ListenAddr returns the actual listening address.
 func (s *Server) ListenAddr() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -113,7 +104,6 @@ func (s *Server) unregisterConn(c net.Conn) {
 	s.connsMu.Unlock()
 }
 
-// CloseActiveConnections closes all in-flight client connections so clients re-handshake under new profile rules.
 func (s *Server) CloseActiveConnections() {
 	s.connsMu.Lock()
 	var toClose []net.Conn
@@ -127,7 +117,6 @@ func (s *Server) CloseActiveConnections() {
 	}
 }
 
-// SyncProfile updates the active rules engine and proxy configurations.
 func (s *Server) SyncProfile(proxies []pbprofile.ProxyConfig, ruleList []pbprofile.ProxyRule, defaultProxyID string) {
 	s.mu.Lock()
 	s.engine = rules.NewEngine(ruleList)
@@ -141,10 +130,9 @@ func (s *Server) SyncProfile(proxies []pbprofile.ProxyConfig, ruleList []pbprofi
 	s.CloseActiveConnections()
 }
 
-// Start opens the local TCP listener and accepts client connections.
 func (s *Server) Start() error {
 	if s.running.Swap(true) {
-		return nil // already running
+		return nil
 	}
 
 	ln, err := net.Listen("tcp", s.listenAddr)
@@ -167,7 +155,6 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Stop closes the listener and waits for active connections to finish.
 func (s *Server) Stop() error {
 	if !s.running.Swap(false) {
 		return nil
@@ -237,7 +224,6 @@ func (s *Server) handleConnection(client net.Conn) {
 }
 
 func (s *Server) handleSOCKS5(client net.Conn, reader *bufio.Reader) {
-	// Handshake: read version & auth methods
 	header := make([]byte, 2)
 	if _, err := io.ReadFull(reader, header); err != nil {
 		return
@@ -248,19 +234,16 @@ func (s *Server) handleSOCKS5(client net.Conn, reader *bufio.Reader) {
 		return
 	}
 
-	// Reply: version 5, no authentication required (0x00)
 	if _, err := client.Write([]byte{0x05, 0x00}); err != nil {
 		return
 	}
 
-	// Request: version, cmd, rsv, address type
 	reqHeader := make([]byte, 4)
 	if _, err := io.ReadFull(reader, reqHeader); err != nil {
 		return
 	}
 	cmd := reqHeader[1]
-	if cmd != 0x01 && cmd != 0x03 { // 0x01 = CONNECT, 0x03 = UDP ASSOCIATE
-		// Command not supported
+	if cmd != 0x01 && cmd != 0x03 {
 		_, _ = client.Write([]byte{0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		return
 	}
@@ -268,13 +251,13 @@ func (s *Server) handleSOCKS5(client net.Conn, reader *bufio.Reader) {
 	var destHost string
 	atyp := reqHeader[3]
 	switch atyp {
-	case 0x01: // IPv4
+	case 0x01:
 		ipBuf := make([]byte, 4)
 		if _, err := io.ReadFull(reader, ipBuf); err != nil {
 			return
 		}
 		destHost = net.IP(ipBuf).String()
-	case 0x03: // Domain name
+	case 0x03:
 		lenBuf := make([]byte, 1)
 		if _, err := io.ReadFull(reader, lenBuf); err != nil {
 			return
@@ -284,7 +267,7 @@ func (s *Server) handleSOCKS5(client net.Conn, reader *bufio.Reader) {
 			return
 		}
 		destHost = string(domainBuf)
-	case 0x04: // IPv6
+	case 0x04:
 		ipBuf := make([]byte, 16)
 		if _, err := io.ReadFull(reader, ipBuf); err != nil {
 			return
@@ -306,18 +289,15 @@ func (s *Server) handleSOCKS5(client net.Conn, reader *bufio.Reader) {
 		return
 	}
 
-	// Evaluate routing rule using resolved local process identity
 	proc := s.resolveProcess(client.RemoteAddr())
 	decision, targetProxy := s.evaluateTargetForProcess(destHost, destPort, proc)
 
 	if decision.Action == pbprofile.ActionBlock {
-		// Connection not allowed by ruleset (0x02)
 		_, _ = client.Write([]byte{0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		s.recordLog(proc, destHost, destPort, "BLOCK", "", decision.RuleID)
 		return
 	}
 
-	// Dial upstream (either DIRECT or PROXY)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
@@ -339,19 +319,16 @@ func (s *Server) handleSOCKS5(client net.Conn, reader *bufio.Reader) {
 	}
 
 	if dialErr != nil {
-		// Host unreachable (0x04)
 		_, _ = client.Write([]byte{0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
 		s.recordLog(proc, destHost, destPort, string(decision.Action), proxyName, decision.RuleID)
 		return
 	}
 	defer upstream.Close()
 
-	// Success reply: 0x05 0x00 (success) + BND.ADDR (0.0.0.0:0)
 	if _, err := client.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0}); err != nil {
 		return
 	}
 
-	// Wrap client conn with unread buffer if any
 	wrappedClient := wrapWithReader(client, reader)
 	s.relayTraffic(wrappedClient, upstream, proc, destHost, destPort, string(decision.Action), proxyName, decision.RuleID)
 }
@@ -377,7 +354,6 @@ func (s *Server) handleHTTP(client net.Conn, reader *bufio.Reader) {
 	var destPort uint16 = 80
 
 	if strings.EqualFold(method, "CONNECT") {
-		// CONNECT host:port HTTP/1.1
 		h, p, err := net.SplitHostPort(target)
 		if err == nil {
 			destHost = h
@@ -389,7 +365,6 @@ func (s *Server) handleHTTP(client net.Conn, reader *bufio.Reader) {
 			destPort = 443
 		}
 
-		// Read & discard remaining HTTP headers until empty line
 		for {
 			line, err := reader.ReadString('\n')
 			if err != nil || strings.TrimSpace(line) == "" {
@@ -431,7 +406,6 @@ func (s *Server) handleHTTP(client net.Conn, reader *bufio.Reader) {
 		}
 		defer upstream.Close()
 
-		// 200 Connection Established
 		if _, err := client.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
 			return
 		}
@@ -441,7 +415,6 @@ func (s *Server) handleHTTP(client net.Conn, reader *bufio.Reader) {
 		return
 	}
 
-	// Plain HTTP proxy request (e.g., GET http://example.com/path HTTP/1.1)
 	parsedURL, err := url.Parse(target)
 	if err != nil || parsedURL.Host == "" {
 		_, _ = client.Write([]byte("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\nAnyProxy local listener supports HTTP proxy, HTTPS CONNECT, and SOCKS5\r\n"))
@@ -575,7 +548,6 @@ func (s *Server) handleSOCKS5UDPAssociate(client net.Conn, reader *bufio.Reader)
 		}
 	}()
 
-	// RFC 1928: close the UDP relay socket when the TCP control connection closes.
 	doneCh := make(chan struct{})
 	go func() {
 		defer close(doneCh)
@@ -718,7 +690,6 @@ func (s *Server) handleSOCKS5UDPAssociate(client net.Conn, reader *bufio.Reader)
 			continue
 		}
 
-		// DIRECT UDP relay
 		dstUDPAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(targetHost, strconv.Itoa(int(targetPort))))
 		if err != nil {
 			continue
@@ -765,7 +736,6 @@ func (s *Server) evaluateTargetForProcessProto(host string, port uint16, proc Pr
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// Prevent AnyProxy's own process from looping back through the proxy
 	if strings.EqualFold(proc.Name, "AnyProxy") {
 		return rules.Decision{Action: pbprofile.ActionDirect, RuleID: "self-bypass"}, nil
 	}
@@ -802,8 +772,6 @@ func (s *Server) evaluateTargetForProcessProto(host string, port uint16, proc Pr
 		dec = rules.Decision{Action: pbprofile.ActionDirect}
 	}
 
-	// If no rule matched and the user has selected an Active/Default Proxy, route through it automatically,
-	// except mandatory direct destinations (loopback, multicast, link-local, DHCP, stub DNS :53).
 	if !dec.Matched && s.defProxyID != "" {
 		if rules.ShouldBypassProxy(destIP, port, proto == pbprofile.ProtoUDP, false) {
 			dec = rules.Decision{
@@ -831,7 +799,6 @@ func (s *Server) evaluateTargetForProcessProto(host string, port uint16, proc Pr
 			cp := p
 			px = &cp
 		} else {
-			// A missing proxy must never silently send traffic directly.
 			dec.Action = pbprofile.ActionBlock
 		}
 	}

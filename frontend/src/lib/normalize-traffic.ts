@@ -1,6 +1,5 @@
 import type { ConnectionLogEntry, Flow } from '../types'
 
-// Native Go and the preview fixture use different field names for traffic records.
 export function normalizeFlow(raw: any): Flow {
   const proxyName = raw.proxyName ?? raw.proxyLabel ?? ''
   return {

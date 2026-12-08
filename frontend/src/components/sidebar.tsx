@@ -86,7 +86,6 @@ export function Sidebar({
       setCopiedEndpoint(true)
       setTimeout(() => setCopiedEndpoint(false), 1800)
     } catch {
-      // ignore
     }
   }
 

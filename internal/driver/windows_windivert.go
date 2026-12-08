@@ -37,7 +37,6 @@ const (
 	pbFlowsMax = 400
 )
 
-// pbFlow mirrors PB_FLOW from ProxyBridge.h (64-bit Windows ABI).
 type pbFlow struct {
 	ID            uint64
 	PID           uint32
@@ -52,7 +51,7 @@ type pbFlow struct {
 	Dest          [16]byte
 	Name          [40]byte
 	Host          [64]byte
-	_             [2]byte // struct tail padding to 8-byte alignment
+	_             [2]byte
 }
 
 func winCoreDLLPath() string {
@@ -81,7 +80,6 @@ func winCoreAvailable() bool {
 	return dll.Load() == nil
 }
 
-// WinDivertDriver drives ProxyBridgeCore.dll + WinDivert on Windows.
 type WinDivertDriver struct {
 	mu      sync.Mutex
 	dll     *syscall.LazyDLL
@@ -109,7 +107,6 @@ var (
 	winActive   *WinDivertDriver
 )
 
-// NewWinDivertDriver creates a Windows WinDivert driver backed by ProxyBridgeCore.dll.
 func NewWinDivertDriver(dns *dnsmap.Store, tracker *flows.Tracker, logs *flows.LogManager) *WinDivertDriver {
 	d := &WinDivertDriver{
 		dll:        syscall.NewLazyDLL(winCoreDLLPath()),
@@ -445,14 +442,12 @@ func (d *WinDivertDriver) syncLocked() {
 		case pbprofile.ActionBlock:
 			action = uintptr(winActionBlock)
 		}
-		// an empty ProxyConfigID means "the default proxy"
 		ruleProxyID := r.ProxyConfigID
 		if r.Action == pbprofile.ActionProxy && ruleProxyID == "" {
 			ruleProxyID = d.opts.DefaultProxyID
 		}
 		proxyID := uintptr(d.proxyIDMap[ruleProxyID])
 		if r.Action == pbprofile.ActionProxy && proxyID == 0 {
-			// fail closed when the target proxy is missing or failed to register
 			action = uintptr(winActionBlock)
 		}
 		var localhost uintptr
@@ -476,7 +471,6 @@ func (d *WinDivertDriver) syncLocked() {
 		defID := d.proxyIDMap[d.opts.DefaultProxyID]
 		defAction := uintptr(winActionProxy)
 		if defID == 0 {
-			// fail closed so an unresolvable/missing default proxy never leaks direct
 			defAction = uintptr(winActionBlock)
 		}
 		if r1, _, _ := addRule.Call(cstrPtr("~*"), cstrPtr("*"), cstrPtr("*"), 0, uintptr(winProtoBoth), defAction, uintptr(defID), 0); r1 != 0 {

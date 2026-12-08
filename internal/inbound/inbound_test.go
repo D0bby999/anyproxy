@@ -88,7 +88,6 @@ func TestInboundHTTPConnectViaUpstream(t *testing.T) {
 }
 
 func TestInboundSOCKS5Direct(t *testing.T) {
-	// 1. Start a mock target echo server
 	targetLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("target listen: %v", err)
@@ -112,7 +111,6 @@ func TestInboundSOCKS5Direct(t *testing.T) {
 	var targetPort uint16
 	fmt.Sscanf(targetPortStr, "%d", &targetPort)
 
-	// 2. Start Inbound Server on a random local port
 	tracker := flows.NewTracker(100)
 	logs := flows.NewLogManager()
 	srv := NewServer(Config{
@@ -121,7 +119,6 @@ func TestInboundSOCKS5Direct(t *testing.T) {
 		Logs:       logs,
 	})
 
-	// Rule: DIRECT for target
 	srv.SyncProfile(nil, []pbprofile.ProxyRule{
 		{
 			ID:          "rule-direct",
@@ -138,14 +135,12 @@ func TestInboundSOCKS5Direct(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	// 3. Connect client via SOCKS5
 	client, err := net.Dial("tcp", srv.ListenAddr())
 	if err != nil {
 		t.Fatalf("dial inbound: %v", err)
 	}
 	defer client.Close()
 
-	// SOCKS5 Handshake: \x05\x01\x00 (version 5, 1 method: no auth)
 	if _, err := client.Write([]byte{0x05, 0x01, 0x00}); err != nil {
 		t.Fatalf("write handshake: %v", err)
 	}
@@ -157,7 +152,6 @@ func TestInboundSOCKS5Direct(t *testing.T) {
 		t.Fatalf("bad auth resp: %v", authResp)
 	}
 
-	// SOCKS5 Connect: \x05\x01\x00\x03<len><domain><port>
 	domain := "127.0.0.1"
 	req := []byte{0x05, 0x01, 0x00, 0x03, byte(len(domain))}
 	req = append(req, []byte(domain)...)
@@ -177,7 +171,6 @@ func TestInboundSOCKS5Direct(t *testing.T) {
 		t.Fatalf("socks5 connect failed with code: %d", connResp[1])
 	}
 
-	// Echo test
 	testPayload := []byte("hello anyproxyxa inbound socks5")
 	if _, err := client.Write(testPayload); err != nil {
 		t.Fatalf("write payload: %v", err)
@@ -193,7 +186,6 @@ func TestInboundSOCKS5Direct(t *testing.T) {
 }
 
 func TestInboundSOCKS5UDPAssociateDirect(t *testing.T) {
-	// 1. Start a local UDP echo server
 	echoUDP, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
 	if err != nil {
 		t.Fatalf("listen udp: %v", err)
@@ -211,7 +203,6 @@ func TestInboundSOCKS5UDPAssociateDirect(t *testing.T) {
 	}()
 	echoAddr := echoUDP.LocalAddr().(*net.UDPAddr)
 
-	// 2. Start Inbound Server
 	tracker := flows.NewTracker(100)
 	logs := flows.NewLogManager()
 	srv := NewServer(Config{
@@ -235,7 +226,6 @@ func TestInboundSOCKS5UDPAssociateDirect(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	// 3. Dial inbound via Upstream.DialUDP (RFC 1928 client)
 	host, portStr, _ := net.SplitHostPort(srv.ListenAddr())
 	var port int
 	_, _ = fmt.Sscanf(portStr, "%d", &port)
@@ -270,7 +260,6 @@ func TestInboundSOCKS5UDPAssociateDirect(t *testing.T) {
 }
 
 func TestInboundHTTPConnectDirect(t *testing.T) {
-	// 1. Mock HTTPS echo server
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-AnyProxyXa", "Inbound-OK")
 		w.WriteHeader(http.StatusOK)
@@ -281,14 +270,13 @@ func TestInboundHTTPConnectDirect(t *testing.T) {
 	srv := NewServer(Config{
 		ListenAddr: "127.0.0.1:0",
 	})
-	srv.SyncProfile(nil, nil, "") // default direct
+	srv.SyncProfile(nil, nil, "")
 
 	if err := srv.Start(); err != nil {
 		t.Fatalf("srv.Start: %v", err)
 	}
 	defer srv.Stop()
 
-	// 2. Client issues HTTP CONNECT
 	client, err := net.Dial("tcp", srv.ListenAddr())
 	if err != nil {
 		t.Fatalf("dial inbound: %v", err)
@@ -308,7 +296,6 @@ func TestInboundHTTPConnectDirect(t *testing.T) {
 	if !containsString(respLine, "200") {
 		t.Fatalf("connect rejected: %s", respLine)
 	}
-	// read until empty line
 	for {
 		line, _ := r.ReadString('\n')
 		if line == "\r\n" || line == "\n" {
@@ -316,7 +303,6 @@ func TestInboundHTTPConnectDirect(t *testing.T) {
 		}
 	}
 
-	// Send GET request through established tunnel
 	getReq := "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
 	if _, err := client.Write([]byte(getReq)); err != nil {
 		t.Fatalf("write GET: %v", err)
@@ -354,18 +340,16 @@ func TestInboundRuleBlock(t *testing.T) {
 	}
 	defer client.Close()
 
-	// Handshake
 	_, _ = client.Write([]byte{0x05, 0x01, 0x00})
 	authResp := make([]byte, 2)
 	_, _ = io.ReadFull(client, authResp)
 
-	// Connect to 1.1.1.1:80
 	req := []byte{0x05, 0x01, 0x00, 0x01, 1, 1, 1, 1, 0, 80}
 	_, _ = client.Write(req)
 
 	resp := make([]byte, 10)
 	_, _ = io.ReadFull(client, resp)
-	if resp[1] != 0x02 { // 0x02 = connection not allowed by ruleset
+	if resp[1] != 0x02 {
 		t.Fatalf("expected code 0x02 for blocked rule, got %d", resp[1])
 	}
 }
@@ -397,7 +381,6 @@ func TestPerProcessRoutingAndDefaultProxyFallback(t *testing.T) {
 	}
 	srv.SyncProfile(proxies, ruleList, "p-default")
 
-	// 1. Chrome matches r-chrome -> p-chrome
 	dec, px := srv.evaluateTargetForProcess("example.com", 443, ProcessInfo{
 		PID:  752,
 		Name: "Google Chrome",
@@ -407,19 +390,16 @@ func TestPerProcessRoutingAndDefaultProxyFallback(t *testing.T) {
 		t.Fatalf("expected Chrome to route via p-chrome, got dec=%+v px=%+v", dec, px)
 	}
 
-	// 2. curl matches r-curl-block -> BLOCK
 	dec, _ = srv.evaluateTargetForProcess("example.com", 443, ProcessInfo{PID: 800, Name: "curl"})
 	if dec.Action != pbprofile.ActionBlock {
 		t.Fatalf("expected curl to be blocked, got %+v", dec)
 	}
 
-	// 3. Unmatched app (Telegram) falls back to active Default Proxy (p-default)
 	dec, px = srv.evaluateTargetForProcess("example.com", 443, ProcessInfo{PID: 900, Name: "Telegram"})
 	if dec.Action != pbprofile.ActionProxy || px == nil || px.ID != "p-default" || dec.RuleID != "default" {
 		t.Fatalf("expected unmatched app to fall back to default proxy, got dec=%+v px=%+v", dec, px)
 	}
 
-	// 3b. Default Route bypasses loopback, multicast, and stub DNS :53 directly
 	for _, target := range []struct {
 		host string
 		port uint16
@@ -435,13 +415,11 @@ func TestPerProcessRoutingAndDefaultProxyFallback(t *testing.T) {
 		}
 	}
 
-	// 4. AnyProxy itself bypasses proxy (DIRECT) to prevent self-loop
 	dec, _ = srv.evaluateTargetForProcess("example.com", 443, ProcessInfo{PID: 999, Name: "AnyProxy"})
 	if dec.Action != pbprofile.ActionDirect {
 		t.Fatalf("expected AnyProxy self process to bypass directly, got %+v", dec)
 	}
 
-	// 5. ExcludeProcess rule: All apps except Telegram -> route through p-default; Telegram stays DIRECT when defaultProxy is empty
 	srv.SyncProfile(proxies, []pbprofile.ProxyRule{{
 		ID:             "r-all-except-telegram",
 		Enabled:        true,
@@ -461,7 +439,6 @@ func TestPerProcessRoutingAndDefaultProxyFallback(t *testing.T) {
 		t.Fatalf("expected excluded Telegram to go DIRECT when fallback is Direct, got dec=%+v px=%+v", dec, px)
 	}
 
-	// 6. Same exclude rule with a Default Proxy set: excluded app must still go DIRECT (NoChrome profile bug)
 	srv.SyncProfile(proxies, []pbprofile.ProxyRule{{
 		ID:             "r-all-except-chrome",
 		Enabled:        true,
@@ -587,7 +564,6 @@ func TestSnapshotSinceCoalescesAndRefreshes(t *testing.T) {
 }
 
 func TestInboundHTTPProxyBlocksUDPInsteadOfDirectFallback(t *testing.T) {
-	// Start a local UDP server that must NEVER receive packets when routed through an HTTP proxy.
 	received := make(chan []byte, 1)
 	targetUDP, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
 	if err != nil {
@@ -656,7 +632,6 @@ func TestInboundHTTPProxyBlocksUDPInsteadOfDirectFallback(t *testing.T) {
 }
 
 func TestInboundDeadProxyFailsClosedWithoutDirectFallback(t *testing.T) {
-	// Target servers that must NEVER be contacted directly when the upstream proxy is down.
 	var directTCPHits atomic.Int32
 	targetTCP, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -697,7 +672,6 @@ func TestInboundDeadProxyFailsClosedWithoutDirectFallback(t *testing.T) {
 	}()
 	targetUDPPort := uint16(targetUDP.LocalAddr().(*net.UDPAddr).Port)
 
-	// Allocate and immediately close a local port to simulate a dead upstream proxy.
 	deadLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("dead port listen: %v", err)
@@ -727,7 +701,6 @@ func TestInboundDeadProxyFailsClosedWithoutDirectFallback(t *testing.T) {
 	}
 	defer srv.Stop()
 
-	// 1. SOCKS5 CONNECT must fail with 0x04 and never dial target directly.
 	c1, err := net.Dial("tcp", srv.ListenAddr())
 	if err != nil {
 		t.Fatal(err)
@@ -749,7 +722,6 @@ func TestInboundDeadProxyFailsClosedWithoutDirectFallback(t *testing.T) {
 		t.Fatalf("expected SOCKS5 error when upstream proxy is dead, got success")
 	}
 
-	// 2. HTTP CONNECT must fail with 502 and never dial target directly.
 	c2, err := net.Dial("tcp", srv.ListenAddr())
 	if err != nil {
 		t.Fatal(err)
@@ -763,7 +735,6 @@ func TestInboundDeadProxyFailsClosedWithoutDirectFallback(t *testing.T) {
 		t.Fatalf("expected 502 Bad Gateway when proxy is dead, got %q err=%v", statusLine, err)
 	}
 
-	// 3. Plain HTTP request must fail with 502 and never dial target directly.
 	c3, err := net.Dial("tcp", srv.ListenAddr())
 	if err != nil {
 		t.Fatal(err)
@@ -777,7 +748,6 @@ func TestInboundDeadProxyFailsClosedWithoutDirectFallback(t *testing.T) {
 		t.Fatalf("expected 502 Bad Gateway on plain HTTP when proxy is dead, got %q err=%v", statusLine3, err)
 	}
 
-	// 4. SOCKS5 UDP ASSOCIATE must drop datagrams and never send directly.
 	inHost, inPortStr, _ := net.SplitHostPort(srv.ListenAddr())
 	var inPort int
 	_, _ = fmt.Sscanf(inPortStr, "%d", &inPort)

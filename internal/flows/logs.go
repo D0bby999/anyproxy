@@ -20,7 +20,6 @@ const (
 	UDPSilenceWindow   = 30 * time.Second
 )
 
-// ConnectionLogEntry represents a single entry in the Connection Log view.
 type ConnectionLogEntry struct {
 	ID          int64  `json:"id"`
 	Timestamp   string `json:"timestamp"`
@@ -29,22 +28,20 @@ type ConnectionLogEntry struct {
 	DestIP      string `json:"destIp"`
 	Host        string `json:"host"`
 	Port        uint16 `json:"port"`
-	Protocol    string `json:"protocol"` // "TCP" | "UDP"
-	Action      string `json:"action"`   // "DIRECT" | "BLOCK" | "PROXY" | proxy label
+	Protocol    string `json:"protocol"`
+	Action      string `json:"action"`
 	ProxyName   string `json:"proxyName"`
 	RuleID      string `json:"ruleId"`
 	Count       int    `json:"count"`
 }
 
-// ActivityLogEntry represents an operational or diagnostic message in the Activity Log view.
 type ActivityLogEntry struct {
 	ID        int64  `json:"id"`
 	Timestamp string `json:"timestamp"`
-	Level     string `json:"level"` // "INFO" | "WARN" | "ERROR"
+	Level     string `json:"level"`
 	Message   string `json:"message"`
 }
 
-// LogConfig controls Connection Log behavior.
 type LogConfig struct {
 	TrafficLoggingEnabled bool
 	LogEveryConnection    bool
@@ -52,20 +49,18 @@ type LogConfig struct {
 	Filters               []pbprofile.LogFilter
 }
 
-// LogManager manages both the Connection Log and Activity Log ring buffers.
 type LogManager struct {
 	mu          sync.RWMutex
 	connSeq     atomic.Int64
 	actSeq      atomic.Int64
 	cfg         LogConfig
 	connLogs    []ConnectionLogEntry
-	dedupIndex  map[string]int // key -> index in connLogs
+	dedupIndex  map[string]int
 	udpLastSeen map[string]time.Time
 	actLogs     []ActivityLogEntry
 	warnedOnce  map[string]struct{}
 }
 
-// NewLogManager creates a ready-to-use LogManager.
 func NewLogManager() *LogManager {
 	return &LogManager{
 		cfg: LogConfig{
@@ -79,14 +74,12 @@ func NewLogManager() *LogManager {
 	}
 }
 
-// SetConfig updates logging preferences and active LogFilters.
 func (m *LogManager) SetConfig(cfg LogConfig) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.cfg = cfg
 }
 
-// Config returns a copy of the active LogConfig.
 func (m *LogManager) Config() LogConfig {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -95,12 +88,10 @@ func (m *LogManager) Config() LogConfig {
 	return cp
 }
 
-// RecordConnection evaluates filters and deduplication rules, then appends or updates a ConnectionLogEntry.
 func (m *LogManager) RecordConnection(entry ConnectionLogEntry) bool {
 	return m.RecordConnectionAt(entry, time.Now())
 }
 
-// RecordConnectionAt is identical to RecordConnection with an explicit clock for deterministic testing.
 func (m *LogManager) RecordConnectionAt(entry ConnectionLogEntry, now time.Time) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -152,7 +143,6 @@ func (m *LogManager) RecordConnectionAt(entry ConnectionLogEntry, now time.Time)
 		m.connLogs = m.connLogs[:0]
 		clear(m.dedupIndex)
 	} else if len(m.connLogs) >= MaxConnectionLogs {
-		// Drop oldest 25% and rebuild dedup index
 		drop := MaxConnectionLogs / 4
 		m.connLogs = append([]ConnectionLogEntry(nil), m.connLogs[drop:]...)
 		clear(m.dedupIndex)
@@ -181,7 +171,6 @@ func buildEntryKey(e ConnectionLogEntry) string {
 		strconv.Itoa(int(e.Port)) + "|" + strings.ToUpper(e.Protocol) + "|" + strings.ToUpper(e.Action)
 }
 
-// ConnectionLogs returns up to limit connection log entries (newest first).
 func (m *LogManager) ConnectionLogs(limit int) []ConnectionLogEntry {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -196,7 +185,6 @@ func (m *LogManager) ConnectionLogs(limit int) []ConnectionLogEntry {
 	return out
 }
 
-// ClearConnectionLogs clears the Connection Log buffer and deduplication state.
 func (m *LogManager) ClearConnectionLogs() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -205,8 +193,6 @@ func (m *LogManager) ClearConnectionLogs() {
 	clear(m.udpLastSeen)
 }
 
-// TrimMemory prunes expired UDP silence-window entries and shrinks slice backing
-// arrays so long-running background sessions do not accumulate unused memory.
 func (m *LogManager) TrimMemory(now time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -224,7 +210,6 @@ func (m *LogManager) TrimMemory(now time.Time) {
 	}
 }
 
-// LogActivity appends an entry to the Activity Log ring buffer.
 func (m *LogManager) LogActivity(level, message string) ActivityLogEntry {
 	level = strings.ToUpper(strings.TrimSpace(level))
 	if level == "" {
@@ -247,7 +232,6 @@ func (m *LogManager) LogActivity(level, message string) ActivityLogEntry {
 	return entry
 }
 
-// WarnOnce logs a warning message only once per unique key (matching upstream warnOnce).
 func (m *LogManager) WarnOnce(key, message string) bool {
 	m.mu.Lock()
 	if _, seen := m.warnedOnce[key]; seen {
@@ -261,7 +245,6 @@ func (m *LogManager) WarnOnce(key, message string) bool {
 	return true
 }
 
-// ActivityLogs returns up to limit activity log entries (newest first).
 func (m *LogManager) ActivityLogs(limit int) []ActivityLogEntry {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -276,7 +259,6 @@ func (m *LogManager) ActivityLogs(limit int) []ActivityLogEntry {
 	return out
 }
 
-// ClearActivityLogs clears the Activity Log buffer.
 func (m *LogManager) ClearActivityLogs() {
 	m.mu.Lock()
 	defer m.mu.Unlock()

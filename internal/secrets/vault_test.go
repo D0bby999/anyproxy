@@ -22,7 +22,6 @@ func TestVaultRoundTrip(t *testing.T) {
 	if err != nil || string(got) != "s3cret" {
 		t.Fatalf("Get = %q, %v", got, err)
 	}
-	// Reopen from disk with the same key in mem.
 	v2 := NewVault(path, mem)
 	got2, err := v2.Get(ServiceProxy, "px-1")
 	if err != nil || string(got2) != "s3cret" {

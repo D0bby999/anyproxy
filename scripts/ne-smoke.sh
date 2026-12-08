@@ -1,18 +1,5 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-#
-# Smoke test for the macOS Network Extension path - the code that only runs in
-# a signed, entitled build and therefore never runs under `make dev`.
-#
-# It checks, in order:
-#   1. the app really selected backend=macos-ne (not the macos-sysproxy fallback)
-#   2. curl WITHOUT an explicit proxy exits at the expected upstream IP
-#   3. that stays true after quick stop/start cycles, which is where v1.0.9
-#      came back with an empty config and silently proxied nothing
-#
-# On a clean test Mac, configure a rule for curl using the HTTPS proxy under test.
-# Usage: ANYPROXY_EXPECTED_EXIT_IP=<fixed upstream IP> ./scripts/ne-smoke.sh [path/to/AnyProxy.app]
-# Requires an already-built entitled app: make build-ne APP_PROVISION_PROFILE=... EXT_PROVISION_PROFILE=...
 set -uo pipefail
 
 APP="${1:-build/bin/AnyProxy.app}"
@@ -77,7 +64,6 @@ if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then
   fail "something is already listening on 127.0.0.1:$PORT - quit the running AnyProxy (and its tunnel) first"
 fi
 
-# --status opens a separate service. Never run it beside the engine under test.
 status=$(ANYPROXY_DRIVER=ne "$BIN" --status) || fail "--status failed"
 info "status: $status"
 case "$status" in

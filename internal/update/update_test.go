@@ -130,7 +130,6 @@ func TestDownloadVerifiesSHA256(t *testing.T) {
 		t.Fatalf("downloaded file missing: %v", err)
 	}
 
-	// Bad checksum must fail and delete the file
 	badPath, err := Download(context.Background(), ts.Client(), Asset{
 		URL:    ts.URL + "/AnyProxy-bad.dmg",
 		SHA256: strings.Repeat("0", 64),

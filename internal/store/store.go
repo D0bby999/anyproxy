@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package store persists profiles, proxy configs, ordered rules, log filters,
-// and app settings in an atomic owner-only JSON file. Passwords never touch
-// disk here; they live in package secrets.
 package store
 
 import (
@@ -148,7 +145,6 @@ func (s *Store) GetProfileByName(name string) (pbprofile.Profile, error) {
 	return pbprofile.Profile{}, ErrNotFound
 }
 
-// SaveProfile inserts or replaces a profile and its proxies, rules, and filters atomically.
 func (s *Store) SaveProfile(p pbprofile.Profile, makeActive bool) (pbprofile.Profile, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" {

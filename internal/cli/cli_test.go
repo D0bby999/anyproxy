@@ -55,7 +55,6 @@ func TestCLIListProfilesAndStdinProfile(t *testing.T) {
 		t.Fatalf("unexpected --list-profiles output:\n%s", out.String())
 	}
 
-	// Test --profile - (stdin) with immediate context cancellation
 	stdinProfile := `{"name":"CLI-Stdin","proxyConfigs":[{"id":"p1","type":"SOCKS5","host":"127.0.0.1","port":1080}],"proxyRules":[]}`
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()

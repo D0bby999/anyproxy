@@ -37,8 +37,6 @@ func TestNEDriverStopWhenStoppedIsImmediate(t *testing.T) {
 	}
 }
 
-// the config used to be pushed once with the error dropped, so a rejected push
-// left the engine reporting Running with an empty proxy/rule set
 func TestPushConfigRetriesThenSucceeds(t *testing.T) {
 	oldDelay := pushRetryDelay
 	pushRetryDelay = time.Millisecond
@@ -57,7 +55,6 @@ func TestPushConfigRetriesThenSucceeds(t *testing.T) {
 	if err := drv.pushConfigWithRetry(nil, nil, RuntimeOptions{}); err != nil {
 		t.Fatalf("pushConfigWithRetry() unexpected error: %v", err)
 	}
-	// two failed attempts, then the full three-message push
 	if calls != 5 {
 		t.Fatalf("bridge called %d times, want 5", calls)
 	}
@@ -79,13 +76,11 @@ func TestPushConfigReportsFailureAfterAllRetries(t *testing.T) {
 	if err == nil {
 		t.Fatal("pushConfigWithRetry() = nil, want an error")
 	}
-	// each attempt stops on the first rejected message, so one call per attempt
 	if calls != pushConfigAttempts {
 		t.Fatalf("bridge called %d times, want %d", calls, pushConfigAttempts)
 	}
 }
 
-// the extension answers a bad payload with rc == 0 and {"status":"error"}
 func TestSendActionTreatsInBandErrorAsFailure(t *testing.T) {
 	drv := NewNEDriver(dnsmap.New(0), flows.NewTracker(16), flows.NewLogManager())
 	drv.sendMessage = func(payload []byte) ([]byte, error) {
@@ -142,9 +137,6 @@ func TestPollTunnelHealthClearsErrorWhenConnected(t *testing.T) {
 	}
 }
 
-// the Go side must send "PROXY" (not a concrete id and not an empty string) for
-// rules that use the default proxy, because that is the token the extension
-// resolves through defaultProxyId at connection time
 func TestPushConfigSendsPROXYTokenForLateBoundRules(t *testing.T) {
 	drv := NewNEDriver(dnsmap.New(0), flows.NewTracker(16), flows.NewLogManager())
 	sent := make([]map[string]any, 0, 4)

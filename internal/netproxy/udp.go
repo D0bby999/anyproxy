@@ -33,8 +33,6 @@ type udpHeaderCacheEntry struct {
 	hdr []byte
 }
 
-// UDPAssociation represents an active RFC 1928 SOCKS5 UDP ASSOCIATE session.
-// It maintains both the TCP control connection and the UDP relay socket.
 type UDPAssociation struct {
 	upstream   Upstream
 	ctrlConn   net.Conn
@@ -50,7 +48,6 @@ type UDPAssociation struct {
 	nextIdx int
 }
 
-// DialUDP establishes a SOCKS5 UDP ASSOCIATE session with the upstream proxy.
 func (u Upstream) DialUDP(ctx context.Context) (*UDPAssociation, error) {
 	if u.NormalizedType() != "SOCKS5" {
 		return nil, ErrUDPNotSupportedOnHTTP
@@ -80,7 +77,6 @@ func (u Upstream) DialUDP(ctx context.Context) (*UDPAssociation, error) {
 		return nil, err
 	}
 
-	// Send CMD = 0x03 (UDP ASSOCIATE) with 0.0.0.0:0
 	assocReq := []byte{0x05, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
 	if _, err := ctrlConn.Write(assocReq); err != nil {
 		_ = ctrlConn.Close()
@@ -97,7 +93,6 @@ func (u Upstream) DialUDP(ctx context.Context) (*UDPAssociation, error) {
 		return nil, errors.New("socks5 UDP ASSOCIATE returned port 0")
 	}
 
-	// RFC 1928: if BND.ADDR is 0.0.0.0 or ::, use the proxy's TCP control IP/host.
 	if isUnspecifiedBindHost(bindHost) {
 		if tcpAddr, ok := ctrlConn.RemoteAddr().(*net.TCPAddr); ok && tcpAddr.IP != nil {
 			bindHost = tcpAddr.IP.String()
@@ -129,8 +124,6 @@ func (u Upstream) DialUDP(ctx context.Context) (*UDPAssociation, error) {
 	}
 	assoc.lastActive.Store(time.Now().UnixNano())
 
-	// Monitor the TCP control connection; RFC 1928 mandates that when the TCP
-	// control connection closes, the UDP association terminates.
 	go assoc.watchControlConn()
 
 	return assoc, nil
@@ -153,32 +146,26 @@ func (a *UDPAssociation) watchControlConn() {
 	_ = a.Close()
 }
 
-// RelayAddr returns the resolved UDP relay endpoint reported by the SOCKS5 server.
 func (a *UDPAssociation) RelayAddr() *net.UDPAddr {
 	return a.relayAddr
 }
 
-// SentBytes returns total payload bytes sent through this UDP association.
 func (a *UDPAssociation) SentBytes() int64 {
 	return a.sentBytes.Load()
 }
 
-// ReceivedBytes returns total payload bytes received through this UDP association.
 func (a *UDPAssociation) ReceivedBytes() int64 {
 	return a.recvBytes.Load()
 }
 
-// LastActive returns the timestamp of the last datagram sent or received.
 func (a *UDPAssociation) LastActive() time.Time {
 	return time.Unix(0, a.lastActive.Load())
 }
 
-// IsClosed reports whether the UDP association has been torn down.
 func (a *UDPAssociation) IsClosed() bool {
 	return a.closed.Load()
 }
 
-// Close terminates both the TCP control connection and the UDP socket.
 func (a *UDPAssociation) Close() error {
 	if a.closed.Swap(true) {
 		return nil
@@ -217,7 +204,6 @@ func (a *UDPAssociation) headerFor(targetHost string, destPort uint16) ([]byte, 
 	return hdr, nil
 }
 
-// SendDatagram encapsulates payload in an RFC 1928 SOCKS5 UDP header and writes it to the relay.
 func (a *UDPAssociation) SendDatagram(destIP, destDomain string, destPort uint16, payload []byte) (int, error) {
 	if a.IsClosed() {
 		return 0, ErrUDPAssociationClosed
@@ -242,7 +228,6 @@ func (a *UDPAssociation) SendDatagram(destIP, destDomain string, destPort uint16
 	return len(payload), nil
 }
 
-// ReadDatagram reads a single UDP datagram from the SOCKS5 relay and strips its RFC 1928 header.
 func (a *UDPAssociation) ReadDatagram(buf []byte, deadline time.Time) (srcHost string, srcPort uint16, payload []byte, err error) {
 	if a.IsClosed() {
 		return "", 0, nil, ErrUDPAssociationClosed
@@ -266,7 +251,6 @@ func (a *UDPAssociation) ReadDatagram(buf []byte, deadline time.Time) (srcHost s
 	return srcHost, srcPort, payload, nil
 }
 
-// PackSOCKS5UDPHeader builds the [RSV=0x00, 0x00][FRAG=0x00][ATYP][DST.ADDR][DST.PORT] prefix.
 func PackSOCKS5UDPHeader(host string, port uint16) ([]byte, error) {
 	addrBytes, err := buildSOCKS5Address(host, port)
 	if err != nil {
@@ -275,12 +259,11 @@ func PackSOCKS5UDPHeader(host string, port uint16) ([]byte, error) {
 	hdr := make([]byte, 3+len(addrBytes))
 	hdr[0] = 0x00
 	hdr[1] = 0x00
-	hdr[2] = 0x00 // FRAG = 0
+	hdr[2] = 0x00
 	copy(hdr[3:], addrBytes)
 	return hdr, nil
 }
 
-// UnpackSOCKS5UDPDatagram parses an RFC 1928 SOCKS5 UDP frame and returns the origin address and inner payload.
 func UnpackSOCKS5UDPDatagram(pkt []byte) (host string, port uint16, payload []byte, err error) {
 	if len(pkt) < 10 {
 		return "", 0, nil, fmt.Errorf("socks5 UDP datagram too short (%d bytes)", len(pkt))
@@ -292,19 +275,19 @@ func UnpackSOCKS5UDPDatagram(pkt []byte) (host string, port uint16, payload []by
 	atyp := pkt[3]
 	offset := 4
 	switch atyp {
-	case 0x01: // IPv4
+	case 0x01:
 		if len(pkt) < offset+4+2 {
 			return "", 0, nil, errors.New("truncated socks5 IPv4 UDP header")
 		}
 		host = net.IP(pkt[offset : offset+4]).String()
 		offset += 4
-	case 0x04: // IPv6
+	case 0x04:
 		if len(pkt) < offset+16+2 {
 			return "", 0, nil, errors.New("truncated socks5 IPv6 UDP header")
 		}
 		host = net.IP(pkt[offset : offset+16]).String()
 		offset += 16
-	case 0x03: // Domain
+	case 0x03:
 		dlen := int(pkt[offset])
 		offset++
 		if len(pkt) < offset+dlen+2 {

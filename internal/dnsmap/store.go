@@ -108,7 +108,6 @@ func (s *Store) Record(domain string, ips []string, now float64) {
 	}
 }
 
-// DomainsForIP returns all recorded domain names for ip, newest first.
 func (s *Store) DomainsForIP(ip string) []string {
 	key := normalizeIP(ip)
 	s.mu.RLock()
@@ -124,8 +123,6 @@ func (s *Store) DomainsForIP(ip string) []string {
 	return out
 }
 
-// LatestDomain returns the most recently recorded safe hostname for ip if it
-// was observed within maxAge seconds of now; otherwise "".
 func (s *Store) LatestDomain(ip string, maxAge, now float64) string {
 	key := normalizeIP(ip)
 	s.mu.RLock()
@@ -141,7 +138,6 @@ func (s *Store) LatestDomain(ip string, maxAge, now float64) string {
 	return newest.name
 }
 
-// LoadHostsFile parses a system hosts file (/etc/hosts) into the DNS map.
 func (s *Store) LoadHostsFile(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
