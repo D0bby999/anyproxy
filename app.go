@@ -73,8 +73,10 @@ func (a *App) startup(ctx context.Context) {
 		a.startErr = err
 		return
 	}
-	update.CleanStale()
-	_ = os.RemoveAll(filepath.Join(dirs.Root, "updates"))
+	if !update.ManagedByStore {
+		update.CleanStale()
+		_ = os.RemoveAll(filepath.Join(dirs.Root, "updates"))
+	}
 	st, err := store.Open(dirs.DB())
 	if err != nil {
 		a.startErr = err

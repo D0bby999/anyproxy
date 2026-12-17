@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//go:build windows
+//go:build windows && !msstore
 
 package driver
 
@@ -66,6 +66,9 @@ func winCoreDLLPath() string {
 		return ""
 	}
 	if _, err := os.Stat(wd); err != nil {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(dir, "WinDivert64.sys")); err != nil {
 		return ""
 	}
 	return core
@@ -171,6 +174,9 @@ func (d *WinDivertDriver) Start(ctx context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
+	if err := d.validateRoutes(); err != nil {
+		return err
+	}
 	if err := d.dll.Load(); err != nil {
 		d.state = StateError
 		d.message = fmt.Sprintf("Load ProxyBridgeCore.dll: %v", err)
@@ -287,6 +293,23 @@ func (d *WinDivertDriver) SyncProfile(proxies []pbprofile.ProxyConfig, ruleList 
 	if d.state == StateRunning || d.state == StatePaused {
 		d.syncLocked()
 	}
+	return d.validateRoutes()
+}
+
+func (d *WinDivertDriver) validateRoutes() error {
+	for _, p := range d.proxies {
+		if p.Type != pbprofile.ProxyHTTPS {
+			continue
+		}
+		if p.ID == d.opts.DefaultProxyID {
+			return errors.New("WinDivert cannot use an HTTPS proxy as default; use System Proxy, SOCKS5 or HTTP")
+		}
+		for _, r := range d.rules {
+			if r.Enabled && r.Action == pbprofile.ActionProxy && r.ProxyConfigID == p.ID {
+				return errors.New("WinDivert cannot route through an HTTPS proxy; use System Proxy, SOCKS5 or HTTP")
+			}
+		}
+	}
 	return nil
 }
 
@@ -400,9 +423,14 @@ func (d *WinDivertDriver) syncLocked() {
 
 	addProxy := d.dll.NewProc("ProxyBridge_AddProxyConfig")
 	for _, p := range d.proxies {
-		ptype := uintptr(winProxySOCKS5)
-		if strings.EqualFold(string(p.Type), "HTTP") {
-			ptype = uintptr(winProxyHTTP)
+		var ptype uintptr
+		switch p.Type {
+		case pbprofile.ProxySOCKS5:
+			ptype = winProxySOCKS5
+		case pbprofile.ProxyHTTP:
+			ptype = winProxyHTTP
+		default:
+			continue
 		}
 		var sendDom uintptr
 		if p.SendDomainToProxy {

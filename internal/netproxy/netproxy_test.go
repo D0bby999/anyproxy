@@ -532,6 +532,35 @@ func TestHTTPSConnectTLSAndChecker(t *testing.T) {
 	}
 }
 
+func TestLocalGatewayCheckNeverSendsConnect(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	result := make(chan error, 1)
+	go func() { result <- CheckLocalGateway(t.Context(), ln.Addr().String()) }()
+	c, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+	var greeting [3]byte
+	if _, err := io.ReadFull(c, greeting[:]); err != nil || greeting != [3]byte{5, 1, 0} {
+		t.Fatalf("greeting %v: %v", greeting, err)
+	}
+	if _, err := c.Write([]byte{5, 0}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.Read(greeting[:]); n != 0 || err != io.EOF {
+		t.Fatalf("expected close after greeting, got %d bytes: %v", n, err)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLookupExitLocation(t *testing.T) {
 	geoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

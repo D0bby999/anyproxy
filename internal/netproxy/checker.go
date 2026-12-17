@@ -250,6 +250,23 @@ var (
 	geoLookupUseTLS = true
 )
 
+func CheckLocalGateway(ctx context.Context, addr string) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var d net.Dialer
+	c, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	deadline, _ := ctx.Deadline()
+	if err := c.SetDeadline(deadline); err != nil {
+		return err
+	}
+	// A CONNECT here could follow a DIRECT rule and expose the user's IP.
+	return socks5Authenticate(c, c, "", "")
+}
+
 func LookupExitLocation(ctx context.Context, u Upstream) (string, string) {
 	lCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()

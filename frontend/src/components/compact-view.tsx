@@ -124,6 +124,12 @@ export function CompactView({
               <span>127.0.0.1:10800</span>
             </button>
           </div>
+          {engine?.backend === 'windows-store-gateway' && (
+            <p className="engine-notice" role="status">{t.engine.gatewayOnly}</p>
+          )}
+          {engine?.backend === 'windows-sysproxy' && (
+            <p className="engine-notice" role="status">{t.engine.systemProxyOnly}</p>
+          )}
           <div className="compact-metrics">
             <span>
               {t.status.profile}:{' '}

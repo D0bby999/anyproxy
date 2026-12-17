@@ -26,6 +26,10 @@ import type {
   ProxyHealthStatus,
 } from './types'
 
+function storeManaged(engine: EngineStatus | null) {
+  return engine?.backend === 'windows-store-gateway'
+}
+
 export default function App() {
   const [page, setPage] = useState<Page>('connections')
   const [compact, setCompact] = useState(false)
@@ -79,7 +83,7 @@ export default function App() {
         wantAct ? app.GetActivityLogs(100) : null,
         app.ProxyHealth ? app.ProxyHealth() : null,
       ])
-      if (st && (st.state !== curEngine?.state || st.message !== curEngine?.message || st.enabled !== curEngine?.enabled || st.profileApplyPending !== curEngine?.profileApplyPending)) {
+      if (st && (st.state !== curEngine?.state || st.message !== curEngine?.message || st.enabled !== curEngine?.enabled || st.profileApplyPending !== curEngine?.profileApplyPending || st.storeLicense !== curEngine?.storeLicense || st.trialEndsAt !== curEngine?.trialEndsAt)) {
         setEngine(st)
         live.current.engine = st
       }
@@ -117,7 +121,7 @@ export default function App() {
       } else if (!cancelled) {
         void pollLive()
         const last = Number(localStorage.getItem('anyproxy.updateCheckedAt') || 0)
-        if (!last || Date.now() - last >= 24 * 60 * 60 * 1000) {
+        if (live.current.engine && !storeManaged(live.current.engine) && (!last || Date.now() - last >= 24 * 60 * 60 * 1000)) {
           localStorage.setItem('anyproxy.updateCheckedAt', String(Date.now()))
           app.CheckForUpdates().then((res) => {
             if (!cancelled && res.isUpdateAvailable) {
@@ -251,7 +255,7 @@ export default function App() {
   }
 
   const handleCheckUpdates = async () => {
-    if (checkingUpdates || installingUpdate) return
+    if (storeManaged(live.current.engine) || checkingUpdates || installingUpdate) return
     setCheckingUpdates(true)
     setUpdateError('')
     toast(t.messages.checkingUpdates, 'info')
@@ -277,7 +281,7 @@ export default function App() {
   }
 
   const handleInstallUpdate = async () => {
-    if (installingUpdate) return
+    if (storeManaged(live.current.engine) || installingUpdate) return
     setInstallingUpdate(true)
     setUpdateError('')
     setUpdateProgress(null)
@@ -710,6 +714,8 @@ export default function App() {
 
         {page === 'settings' && (
           <SettingsPage
+            managedByStore={storeManaged(engine)}
+            microsoftStore={engine?.backend === 'windows-store-gateway' ? engine : undefined}
             profile={profile}
             profiles={profiles.names}
             onUpdateOptions={async (tl, dns, lgc, clr) => {

@@ -1,0 +1,59 @@
+name: Windows Desktop
+
+on: workflow_call
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: go test -count=1 ./internal/...
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+      - run: choco install nsis -y --no-progress
+      - run: ./windows/build-core.ps1
+      - name: Build Windows installer
+        run: |
+          $env:Path += ";$env:USERPROFILE\go\bin;C:\Program Files (x86)\NSIS"
+          $version = (Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion
+          wails build -clean -platform windows/amd64 -nsis -ldflags "-s -w -X github.com/D0bby999/anyproxy/internal/update.Current=$version"
+      - name: Verify silent install, runtime and uninstall
+        run: |
+          $installer = 'build/bin/AnyProxy-amd64-installer.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'AnyProxy Test'
+          $proc = Start-Process $installer -ArgumentList "/S /D=$dir" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Installer exited $($proc.ExitCode)" }
+          $files = 'AnyProxy.exe','ProxyBridgeCore.dll','WinDivert.dll','WinDivert64.sys','LICENSE','NOTICE','WinDivert-LICENSE.txt'
+          foreach ($file in $files) {
+            if ((Get-Item "$dir\$file").Length -eq 0) { throw "Empty $file" }
+          }
+          Push-Location $dir
+          try {
+            $env:Path = "$dir;$env:Path"
+            $dll = [System.Runtime.InteropServices.NativeLibrary]::Load("$dir\ProxyBridgeCore.dll")
+            [System.Runtime.InteropServices.NativeLibrary]::Free($dll)
+          } finally { Pop-Location }
+          Set-Content "$dir\keep.txt" 'not owned by AnyProxy'
+          $proc = Start-Process "$dir\uninstall.exe" -ArgumentList "/S _?=$dir" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Uninstaller exited $($proc.ExitCode)" }
+          foreach ($file in $files) {
+            if (Test-Path "$dir\$file") { throw "Uninstaller left $file" }
+          }
+          if (!(Test-Path "$dir\keep.txt")) { throw 'Uninstaller removed unrelated files' }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item $installer dist/AnyProxy-windows-amd64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-amd64
+          path: dist/AnyProxy-windows-amd64.exe
+          if-no-files-found: error

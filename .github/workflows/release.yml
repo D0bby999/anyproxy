@@ -165,43 +165,7 @@ jobs:
 
   build-windows:
     needs: version
-    name: Build Windows (amd64)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install Wails CLI & NSIS
-        shell: pwsh
-        run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
-          choco install nsis -y --no-progress
-
-      - name: Build Windows installer
-        shell: pwsh
-        run: |
-          $env:Path += ";$env:USERPROFILE\go\bin;C:\Program Files (x86)\NSIS"
-          $version = "${{ needs.version.outputs.version }}"
-          wails build -clean -platform windows/amd64 -nsis -ldflags "-s -w -X github.com/D0bby999/anyproxy/internal/update.Current=$version"
-          ./windows/build-core.ps1 -OutDir "build/bin"
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $installer = Get-ChildItem build/bin/*-installer.exe | Select-Object -First 1
-          if (-not $installer) { $installer = Get-ChildItem build/bin/*.exe | Select-Object -First 1 }
-          Copy-Item $installer.FullName "dist/AnyProxy-windows-amd64.exe"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-amd64
-          path: dist/AnyProxy-windows-amd64.exe
+    uses: ./.github/workflows/windows.yml
 
   publish:
     name: Publish GitHub Release

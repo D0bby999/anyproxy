@@ -178,6 +178,18 @@ func TestProxyHealthDetectsUnreachableAndRecovery(t *testing.T) {
 	}
 }
 
+func TestCheckLeakWarnsAboutSystemProxyBypass(t *testing.T) {
+	svc := newTestService(t)
+	svc.drv = driver.NewMockDriver("windows-sysproxy", nil, nil, nil)
+	if _, err := svc.StartEngine(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := svc.CheckLeak(context.Background())
+	if err != nil || len(rep.Items) == 0 || rep.Items[0].ID != "engine" || rep.Items[0].Status != "warn" {
+		t.Fatalf("expected system proxy warning: %+v, %v", rep, err)
+	}
+}
+
 func TestCheckLeakReportsUnprotectedWhenProxyUnreachable(t *testing.T) {
 	svc := newTestService(t)
 
@@ -212,7 +224,7 @@ func TestCheckLeakReportsUnprotectedWhenProxyUnreachable(t *testing.T) {
 	if rep.Overall != "unprotected" {
 		t.Fatalf("expected overall=unprotected when proxy unreachable, got %+v", rep)
 	}
-	var sawUDP, sawEngine, sawProxy, sawUnverifiedDNS bool
+	var sawUDP, sawEngine, sawProxy, sawUnverifiedDNS, sawGateway bool
 	for _, it := range rep.Items {
 		switch it.ID {
 		case "engine":
@@ -221,11 +233,13 @@ func TestCheckLeakReportsUnprotectedWhenProxyUnreachable(t *testing.T) {
 			sawProxy = it.Status == "fail"
 		case "dns":
 			sawUnverifiedDNS = it.Status == "warn"
+		case "gateway":
+			sawGateway = it.Status == "ok" && it.Name == "Local SOCKS5 Handshake"
 		case "udp":
-			sawUDP = it.Status == "ok"
+			sawUDP = it.Status == "warn"
 		}
 	}
-	if !sawEngine || !sawProxy || !sawUDP || !sawUnverifiedDNS {
+	if !sawEngine || !sawProxy || !sawUDP || !sawUnverifiedDNS || !sawGateway {
 		t.Fatalf("unexpected leak check items: %+v", rep.Items)
 	}
 }

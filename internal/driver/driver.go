@@ -24,6 +24,9 @@ type EngineStatus struct {
 	State               EngineState `json:"state"`
 	Enabled             bool        `json:"enabled"`
 	Backend             string      `json:"backend"`
+	StoreLicense        string      `json:"storeLicense,omitempty"`
+	TrialEndsAt         int64       `json:"trialEndsAt,omitempty"`
+	StoreID             string      `json:"storeId,omitempty"`
 	ExtensionInstalled  bool        `json:"extensionInstalled"`
 	DNSProxyActive      *bool       `json:"dnsProxyActive,omitempty"`
 	ProfileApplyPending bool        `json:"profileApplyPending,omitempty"`

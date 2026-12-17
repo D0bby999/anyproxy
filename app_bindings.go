@@ -326,6 +326,9 @@ func (a *App) PickProcessExecutable() (string, error) {
 }
 
 func (a *App) CheckForUpdates() (update.ReleaseInfo, error) {
+	if update.ManagedByStore {
+		return update.ReleaseInfo{CurrentVersion: update.Current}, nil
+	}
 	ctx := context.Background()
 	if a.ctx != nil {
 		ctx = a.ctx
@@ -334,6 +337,9 @@ func (a *App) CheckForUpdates() (update.ReleaseInfo, error) {
 }
 
 func (a *App) InstallUpdate() error {
+	if update.ManagedByStore {
+		return update.ErrStoreManaged
+	}
 	if err := a.ready(); err != nil {
 		return err
 	}

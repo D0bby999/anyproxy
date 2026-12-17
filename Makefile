@@ -13,7 +13,7 @@ SIGN_FLAGS ?= $(if $(findstring Developer ID,$(SIGN_ID)),--options runtime --tim
 NOTARY_PROFILE ?=
 NOTARY_ENV     ?=
 
-.PHONY: dev build sign-macos package-macos verify-macos-sig notarize-macos build-windows test lint build-ne smoke-ne
+.PHONY: dev build sign-macos package-macos verify-macos-sig notarize-macos build-windows build-msstore test lint build-ne smoke-ne
 
 dev:
 	$(WAILS) dev
@@ -102,9 +102,13 @@ notarize-macos: sign-macos verify-macos-sig
 	spctl -a -vvv -t exec $(APP); \
 	spctl -a -vv -t open --context context:primary-signature "$(DMG)"
 
+build-msstore:
+	pwsh -NoProfile -File windows/store/build.ps1
+
 build-windows:
-	mkdir -p build/bin
-	$(WAILS) build -platform windows/amd64 -nsis -ldflags "$(LDFLAGS)"
+	pwsh -NoProfile -File windows/build-core.ps1
+	$(WAILS) build -clean -platform windows/amd64 -nsis -ldflags "$(LDFLAGS)"
+	test -s build/bin/AnyProxy-amd64-installer.exe
 
 test:
 	go test -race ./internal/... -count=1

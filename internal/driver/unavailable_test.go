@@ -103,27 +103,3 @@ func TestPartialSystemProxySetupRetriesOnlyTouchedService(t *testing.T) {
 		t.Fatalf("repeat stop changed network: %v, %v", disabled, err)
 	}
 }
-
-func TestWindowsSysProxyCommands(t *testing.T) {
-	var calls []string
-	mgr := &SysProxyManager{
-		goos: "windows",
-		host: "127.0.0.1",
-		port: 10800,
-		run: func(name string, args ...string) ([]byte, error) {
-			calls = append(calls, name+" "+strings.Join(args, " "))
-			return nil, nil
-		},
-	}
-	drv := NewSysProxyDriver("windows-sysproxy", mgr, nil, nil, nil)
-	if err := drv.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	if err := drv.Stop(); err != nil {
-		t.Fatalf("Stop: %v", err)
-	}
-	joined := strings.Join(calls, "\n")
-	if !strings.Contains(joined, "ProxyEnable /t REG_DWORD /d 1") || !strings.Contains(joined, "ProxyEnable /t REG_DWORD /d 0") {
-		t.Fatalf("expected Windows registry ProxyEnable toggle, got:\n%s", joined)
-	}
-}

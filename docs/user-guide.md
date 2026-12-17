@@ -9,7 +9,8 @@ Tài liệu này hướng dẫn cách cài đặt, cấu hình và sử dụng *
 AnyProxy vận hành theo mô hình **2 tầng**:
 
 1. **Local Inbound Proxy (`127.0.0.1:10800`)** — Tự động lắng nghe ngay khi ứng dụng khởi động, hỗ trợ cả **SOCKS5** (`CONNECT`) và **HTTP / HTTPS (`CONNECT`)**. Mọi kết nối đi qua cổng này đều được dò tiến trình nguồn (`PID` và tên ứng dụng qua `netstat` + `ps`/`tasklist`) để áp dụng đúng **Routing Rules**.
-2. **OS System Proxy / Network Extension (`Enable AnyProxy`)** — Trên macOS bản chính thức (đã nhúng Network Extension), lần đầu bấm **Connect / Enable** bạn cần bật quyền 1 lần: vào **System Settings → General → Login Items & Extensions**, cuộn xuống mục **Network Extensions** → bấm biểu tượng **`ⓘ`** bên phải → gạt **Bật** cho **AnyProxy Network Extension** (và bấm **Allow** nếu macOS hỏi thêm cấu hình Proxy/DNS). Khi dùng chế độ fallback `macos-sysproxy` hoặc Windows, AnyProxy cấu hình OS System Proxy trỏ về `127.0.0.1:10800`.
+2. **OS System Proxy / Network Extension (`Enable AnyProxy`)** — Trên macOS bản chính thức (đã nhúng Network Extension), lần đầu bấm **Connect / Enable** bạn cần bật quyền 1 lần: vào **System Settings → General → Login Items & Extensions**, cuộn xuống mục **Network Extensions** → bấm biểu tượng **`ⓘ`** bên phải → gạt **Bật** cho **AnyProxy Network Extension** (và bấm **Allow** nếu macOS hỏi thêm cấu hình Proxy/DNS). Khi dùng `macos-sysproxy` hoặc `windows-sysproxy`, AnyProxy cấu hình OS System Proxy trỏ về `127.0.0.1:10800`. Ứng dụng bỏ qua proxy hệ thống có thể kết nối trực tiếp.
+3. **Windows Desktop** — Chạy bình thường để dùng System Proxy. Chọn **Run as administrator** nếu cần WinDivert và đã cài đủ runtime. Kiểm tra `--status` để xác nhận `backend=windows-windivert`. WinDivert chỉ nhận upstream HTTP hoặc SOCKS5. Nếu dùng upstream HTTPS, hãy chạy không nâng quyền. Giới hạn này không ngăn truy cập website HTTPS qua HTTP CONNECT.
 
 > **Mẹo:** Nếu bạn chỉ muốn định tuyến một trình duyệt hoặc công cụ cụ thể (như `curl`, AnyProfile) mà không đổi System Proxy toàn máy, bạn không cần bấm **Enable AnyProxy** — chỉ cần trỏ ứng dụng đó vào `127.0.0.1:10800`.
 
@@ -203,7 +204,7 @@ Các file chính bên trong:
 
 ### Lưu ý về mạng & sự cố thường gặp
 - **Cổng `127.0.0.1:10800` bị chiếm**: Đảm bảo không có tiến trình nào khác đang giữ cổng `10800`; kiểm tra tab **Activity Logs** để xem thông báo lỗi bind cổng.
-- **Mất mạng sau khi app crash**: Nếu AnyProxy bị tắt đột ngột khi System Proxy đang bật, lần mở lại tiếp theo ứng dụng sẽ tự động phát hiện cờ `sysproxy_on` và tắt System Proxy giúp bạn (hoặc bạn có thể tắt thủ công trong cài đặt Proxy của macOS/Windows).
+- **Mất mạng sau khi app crash**: Mở lại AnyProxy để khôi phục. Trên Windows, AnyProxy lưu cấu hình trước khi bật System Proxy và khôi phục khi tạm dừng, ngắt kết nối hoặc mở lại sau sự cố. Nếu bạn đã đổi máy chủ proxy, AnyProxy giữ cấu hình mới. Với bản cũ chưa lưu cấu hình, kiểm tra thủ công tại **Settings → Network & Internet → Proxy**. Trên macOS, AnyProxy dùng cờ `sysproxy_on` để tắt System Proxy còn sót lại.
 - **DNS Leak**: Khi dùng ở chế độ System Proxy, một số ứng dụng có thể tự phân giải DNS trước khi kết nối qua HTTP/SOCKS proxy hoặc bỏ qua System Proxy của hệ điều hành. Hãy luôn bật `SendDomainToProxy`, dùng `socks5h://` với CLI, và tự kiểm tra rò rỉ DNS theo nhu cầu bảo mật của bạn.
-- **UDP**: Local inbound listener (`127.0.0.1:10800`) hiện chỉ nhận TCP (`SOCKS5 CONNECT` và `HTTP/HTTPS CONNECT`). Các ứng dụng dùng UDP thuần túy sẽ không đi qua System Proxy.
+- **UDP**: Gateway hỗ trợ SOCKS5 UDP ASSOCIATE, nhưng System Proxy không tự chuyển tiếp mọi gói UDP. Leak Check đo IP thoát qua proxy đã chọn và chỉ kiểm tra bắt tay SOCKS5 tại gateway nội bộ. Kết quả không xác minh đường đi DNS, UDP hoặc QUIC của từng ứng dụng.
 

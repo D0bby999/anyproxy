@@ -324,7 +324,7 @@ export function Sidebar({
               type="button"
               className="sb-copy-pill"
               onClick={() => void handleCopyLocal()}
-              title={`${t.engine.copyEndpoint} — ${t.engine.localNotice}`}
+              title={engine?.backend === 'windows-store-gateway' ? t.engine.copyEndpoint : `${t.engine.copyEndpoint} — ${t.engine.localNotice}`}
             >
               <span className="enginechip">
                 <span className={`state ${isRunning ? 'ok' : 'warn'}`} />
@@ -335,6 +335,12 @@ export function Sidebar({
                 <Icon name={copiedEndpoint ? 'check' : 'copy'} />
               </span>
             </button>
+            {engine?.backend === 'windows-store-gateway' && (
+              <p className="engine-notice" role="status">{t.engine.gatewayOnly}</p>
+            )}
+            {engine?.backend === 'windows-sysproxy' && (
+              <p className="engine-notice" role="status">{t.engine.systemProxyOnly}</p>
+            )}
             {engine?.state === 'error' && engine.message && (
               <p className="engine-notice" role="alert">{engine.message}</p>
             )}

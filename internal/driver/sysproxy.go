@@ -61,7 +61,7 @@ func (m *SysProxyManager) Enable() error {
 	case "darwin":
 		return m.enableDarwin()
 	case "windows":
-		return m.enableWindows()
+		return setWindowsProxy(fmt.Sprintf("%s:%d", m.host, m.port), true)
 	default:
 		return fmt.Errorf("system proxy is not supported on %s", m.goos)
 	}
@@ -75,7 +75,7 @@ func (m *SysProxyManager) Disable() error {
 	case "darwin":
 		return m.disableDarwin()
 	case "windows":
-		return m.disableWindows()
+		return setWindowsProxy(fmt.Sprintf("%s:%d", m.host, m.port), false)
 	default:
 		return nil
 	}
@@ -160,31 +160,6 @@ func (m *SysProxyManager) listDarwinServices() ([]string, error) {
 		services = append(services, line)
 	}
 	return services, nil
-}
-
-const winInternetSettingsKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings`
-
-func (m *SysProxyManager) enableWindows() error {
-	addr := fmt.Sprintf("%s:%d", m.host, m.port)
-	cmds := [][]string{
-		{"add", winInternetSettingsKey, "/v", "ProxyServer", "/t", "REG_SZ", "/d", addr, "/f"},
-		{"add", winInternetSettingsKey, "/v", "ProxyOverride", "/t", "REG_SZ", "/d", "localhost;127.*;10.*;192.168.*;<local>", "/f"},
-		{"add", winInternetSettingsKey, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"},
-	}
-	for _, args := range cmds {
-		if out, err := m.run("reg", args...); err != nil {
-			return fmt.Errorf("reg %s: %w (%s)", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-		}
-	}
-	return nil
-}
-
-func (m *SysProxyManager) disableWindows() error {
-	args := []string{"add", winInternetSettingsKey, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "0", "/f"}
-	if out, err := m.run("reg", args...); err != nil {
-		return fmt.Errorf("reg disable proxy: %w (%s)", err, strings.TrimSpace(string(out)))
-	}
-	return nil
 }
 
 type SysProxyDriver struct {

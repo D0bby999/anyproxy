@@ -5,6 +5,7 @@ package paths
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -60,7 +61,10 @@ func TestDefaultAndEnsure(t *testing.T) {
 		if err != nil {
 			t.Fatalf("stat %s: %v", p, err)
 		}
-		if perm := fi.Mode().Perm(); perm != 0o700 {
+		if !fi.IsDir() {
+			t.Fatalf("not a directory: %s", p)
+		}
+		if perm := fi.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o700 {
 			t.Fatalf("perm %s = %o, want 0700", p, perm)
 		}
 	}

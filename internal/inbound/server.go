@@ -88,12 +88,14 @@ func (s *Server) ListenAddr() string {
 	return s.listenAddr
 }
 
-func (s *Server) registerConn(c net.Conn) {
+func (s *Server) registerConn(c net.Conn) bool {
 	s.connsMu.Lock()
-	if s.conns != nil {
-		s.conns[c] = struct{}{}
+	defer s.connsMu.Unlock()
+	if !s.running.Load() {
+		return false
 	}
-	s.connsMu.Unlock()
+	s.conns[c] = struct{}{}
+	return true
 }
 
 func (s *Server) unregisterConn(c net.Conn) {
@@ -147,7 +149,7 @@ func (s *Server) Start() error {
 	s.mu.Unlock()
 
 	s.wg.Add(1)
-	go s.serve(ln)
+	go s.serve(ln, s.stopCh)
 
 	if s.logs != nil {
 		s.logs.LogActivity("INFO", fmt.Sprintf("Inbound local proxy listening on %s (SOCKS5/HTTP)", ln.Addr()))
@@ -178,13 +180,13 @@ func (s *Server) Stop() error {
 	return nil
 }
 
-func (s *Server) serve(ln net.Listener) {
+func (s *Server) serve(ln net.Listener, stop <-chan struct{}) {
 	defer s.wg.Done()
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			select {
-			case <-s.stopCh:
+			case <-stop:
 				return
 			default:
 				if ne, ok := err.(net.Error); ok && ne.Temporary() {
@@ -195,6 +197,10 @@ func (s *Server) serve(ln net.Listener) {
 			}
 		}
 
+		if !s.registerConn(conn) {
+			_ = conn.Close()
+			return
+		}
 		s.wg.Add(1)
 		go func(c net.Conn) {
 			defer s.wg.Done()
@@ -204,7 +210,6 @@ func (s *Server) serve(ln net.Listener) {
 }
 
 func (s *Server) handleConnection(client net.Conn) {
-	s.registerConn(client)
 	defer func() {
 		s.unregisterConn(client)
 		_ = client.Close()

@@ -9,6 +9,9 @@ dist/
 *.dylib
 
 # Wails
+build/windows/installer/runtime/
+build/windows/installer/tmp/
+build/windows/installer/wails_tools.nsh
 frontend/node_modules/
 frontend/dist/*
 !frontend/dist/gitkeep

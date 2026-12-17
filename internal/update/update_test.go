@@ -59,7 +59,7 @@ func TestCheckForUpdatesWithMockServer(t *testing.T) {
 	defer ts.Close()
 
 	Current = "1.0.0"
-	info, err := CheckForUpdates(context.Background(), ts.URL)
+	info, err := checkForUpdates(context.Background(), ts.URL)
 	if err != nil {
 		t.Fatalf("CheckForUpdates error: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestCheckForUpdatesAlreadyUpToDate(t *testing.T) {
 	defer ts.Close()
 
 	Current = "1.0.0"
-	info, err := CheckForUpdates(context.Background(), ts.URL)
+	info, err := checkForUpdates(context.Background(), ts.URL)
 	if err != nil {
 		t.Fatalf("CheckForUpdates error: %v", err)
 	}

@@ -80,6 +80,9 @@ export interface EngineStatus {
   state: EngineState
   enabled: boolean
   backend: string
+  storeLicense?: 'full' | 'trial' | 'inactive' | 'unavailable'
+  trialEndsAt?: number
+  storeId?: string
   extensionInstalled: boolean
   dnsProxyActive?: boolean
   profileApplyPending?: boolean

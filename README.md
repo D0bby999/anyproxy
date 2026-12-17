@@ -15,6 +15,8 @@ Dự án được xây dựng bằng **Go + Wails v2 + React/TypeScript**, phát
 
 ## Tài liệu
 
+- [Microsoft Store Edition](docs/microsoft-store.md) — bản MSIX x64, giấy phép, dùng thử và kiểm tra gateway. Khác bản Desktop, bản Store không cài WinDivert hoặc tự thay đổi proxy Windows.
+
 - **[Hướng dẫn sử dụng (User Guide)](docs/user-guide.md)** — Cách dùng GUI, tạo/sắp xếp Routing Rules, kiểm tra proxy 5 bước, Compact Mode, CLI flags, tích hợp `curl` / Burp Suite / AnyProfile, và xử lý sự cố.
 - **[Kiến trúc & Phát triển (Architecture & Dev)](docs/architecture.md)** — Quyết định thiết kế, bản đồ module, và quy trình build / test / lint qua `Makefile`.
 
@@ -24,7 +26,7 @@ Dự án được xây dựng bằng **Go + Wails v2 + React/TypeScript**, phát
 
 ### Cơ chế hoạt động
 1. **macOS Network Extension (`NETransparentProxyProvider` + `NEDNSProxyProvider`)**: Ở bản phát hành chính thức đã ký & công chứng, AnyProxy chặn toàn bộ lưu lượng TCP/UDP/DNS ở tầng hệ điều hành để ép mọi ứng dụng (kể cả app bỏ qua System Proxy) đi qua rule engine. Lần đầu bấm **Connect**, vào **System Settings → General → Login Items & Extensions**, cuộn xuống mục **Network Extensions** → bấm biểu tượng **`ⓘ`** bên phải → gạt **Bật** cho **AnyProxy Network Extension**.
-2. **Windows WinDivert (`ProxyBridgeCore.dll` + `WinDivert`)**: Trên Windows (khi chạy cùng `ProxyBridgeCore.dll` / `WinDivert.dll` với quyền Administrator), AnyProxy bắt gói tin TCP/UDP ở tầng kernel cho mọi tiến trình.
+2. **Windows Desktop**: Mặc định chạy với quyền người dùng, AnyProxy chỉ áp dụng quy tắc cho lưu lượng qua System Proxy hoặc gateway cục bộ. Ứng dụng bỏ qua proxy có thể kết nối trực tiếp. Chạy **Run as administrator** với `ProxyBridgeCore.dll`, `WinDivert.dll` và `WinDivert64.sys` để dùng WinDivert cho TCP/UDP. WinDivert hỗ trợ upstream HTTP và SOCKS5, không hỗ trợ upstream HTTPS. Dùng `--status` để kiểm tra backend.
 3. **Local Inbound Proxy (`127.0.0.1:10800`) & OS System Proxy Fallback**: Luôn lắng nghe SOCKS5 (`CONNECT` + `UDP ASSOCIATE`) và HTTP/HTTPS (`CONNECT`), đồng thời tự động fallback về OS System Proxy (`networksetup` / Registry) khi chạy dev (`wails dev`) chưa nhúng extension/driver.
 
 ### Tính năng chính
@@ -65,6 +67,7 @@ make dev
 
 # Build app bundle macOS (arm64) hoặc bộ cài Windows (amd64)
 make build
+# Windows x64: PowerShell 7, MinGW-w64 GCC, NSIS, Wails và Git Bash
 make build-windows
 ```
 

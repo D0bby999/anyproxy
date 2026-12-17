@@ -22,6 +22,8 @@ import (
 
 var Current = "1.0.0"
 
+var ErrStoreManaged = errors.New("updates are managed by the app store")
+
 var DefaultManifestURL = "https://github.com/D0bby999/anyproxy/releases/latest/download/latest.json"
 
 const EnvManifestURL = "ANYPROXY_UPDATE_URL"
@@ -59,6 +61,13 @@ func GetManifestURL() string {
 }
 
 func CheckForUpdates(ctx context.Context, customURL string) (ReleaseInfo, error) {
+	if ManagedByStore {
+		return ReleaseInfo{CurrentVersion: Current}, ErrStoreManaged
+	}
+	return checkForUpdates(ctx, customURL)
+}
+
+func checkForUpdates(ctx context.Context, customURL string) (ReleaseInfo, error) {
 	m, err := fetchManifest(ctx, customURL)
 	if err != nil {
 		return ReleaseInfo{
@@ -222,6 +231,9 @@ func (p *progressReader) Read(b []byte) (int, error) {
 }
 
 func Install(ctx context.Context, customURL string, stagingDir string, progress Progress) (Manifest, error) {
+	if ManagedByStore {
+		return Manifest{}, ErrStoreManaged
+	}
 	m, err := fetchManifest(ctx, customURL)
 	if err != nil {
 		return Manifest{}, err

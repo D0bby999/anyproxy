@@ -7,6 +7,9 @@ export namespace driver {
 	    extensionInstalled: boolean;
 	    dnsProxyActive?: boolean;
 	    profileApplyPending?: boolean;
+	    storeLicense?: string;
+	    trialEndsAt?: number;
+	    storeId?: string;
 	    activeProxies: number;
 	    activeRules: number;
 	    activeFlows: number;
@@ -24,6 +27,9 @@ export namespace driver {
 	        this.extensionInstalled = source["extensionInstalled"];
 	        this.dnsProxyActive = source["dnsProxyActive"];
 	        this.profileApplyPending = source["profileApplyPending"];
+	        this.storeLicense = source["storeLicense"];
+	        this.trialEndsAt = source["trialEndsAt"];
+	        this.storeId = source["storeId"];
 	        this.activeProxies = source["activeProxies"];
 	        this.activeRules = source["activeRules"];
 	        this.activeFlows = source["activeFlows"];

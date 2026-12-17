@@ -614,7 +614,7 @@ export const stubApp = {
       items: [
         { id: 'engine', name: 'Engine & Fail-Closed Guard', status: 'ok', detail: 'Active (macos-ne). Unreachable proxies block traffic instead of falling back to Direct.' },
         { id: 'proxy_ip', name: 'Proxy Exit IP', status: 'ok', detail: `Verified ${px.exitIp || '103.21.244.10'} (${px.country || 'SG'}) via ${px.name} in ${px.latencyMs || 12} ms.` },
-        { id: 'gateway', name: 'Local Gateway Route', status: 'ok', detail: `Local gateway 127.0.0.1:10800 exits at ${px.exitIp || '103.21.244.10'} (matches proxy).` },
+        { id: 'gateway', name: 'Local SOCKS5 Handshake', status: 'ok', detail: 'Local gateway responded. No external route was tested through it.' },
         {
           id: 'dns',
           name: 'DNS Leak Protection',
@@ -626,10 +626,10 @@ export const stubApp = {
         {
           id: 'udp',
           name: 'UDP & QUIC Protection',
-          status: 'ok',
+          status: 'warn',
           detail: isSocks
-            ? 'SOCKS5 UDP ASSOCIATE succeeded. UDP/QUIC traffic relays through proxy.'
-            : `${px.type.toUpperCase()} proxy is TCP-only; UDP/QUIC is blocked fail-closed with zero direct fallback.`,
+            ? 'SOCKS5 UDP ASSOCIATE succeeded. App UDP/QUIC routing was not verified.'
+            : `${px.type.toUpperCase()} is TCP-only. Blocking of UDP/QUIC outside the gateway was not verified.`,
         },
       ],
     }

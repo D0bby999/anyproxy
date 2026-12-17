@@ -5,7 +5,8 @@ import { Icon } from '../components/icons'
 import { t, setLanguage, getLanguage } from '../i18n'
 import { applyTheme, readTheme, type ThemeChoice } from '../lib/theme'
 import pkg from '../../package.json'
-import type { Profile, ReleaseInfo } from '../types'
+import { api } from '../api'
+import type { EngineStatus, Profile, ReleaseInfo } from '../types'
 
 function SwitchRow({
   id,
@@ -63,6 +64,8 @@ export function SettingsPage({
   onImportProfile,
   onExportProfile,
   onOpenActivityLogs,
+  managedByStore = false,
+  microsoftStore,
 }: {
   profile: Profile | null
   profiles?: string[]
@@ -87,6 +90,8 @@ export function SettingsPage({
   onImportProfile?: (raw: string) => Promise<void>
   onExportProfile?: (includePasswords: boolean) => Promise<void>
   onOpenActivityLogs?: () => void
+  managedByStore?: boolean
+  microsoftStore?: EngineStatus
 }) {
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => readTheme())
   const [includePasswords, setIncludePasswords] = useState(false)
@@ -377,8 +382,19 @@ export function SettingsPage({
 
               <div className="settings-row-copy">
                 <span className="settings-version-title">{t.appName}</span>
-                <span className="hint">{t.settings.aboutDesc}</span>
+                <span className="hint">{microsoftStore ? t.settings.storeUpdates : t.settings.aboutDesc}</span>
               </div>
+              {microsoftStore && (
+                <div className="settings-row-copy">
+                  <strong role="status">
+                    {microsoftStore.storeLicense === 'full' ? t.settings.storeFull
+                      : microsoftStore.storeLicense === 'trial' && microsoftStore.trialEndsAt
+                        ? t.settings.storeTrial(new Date(microsoftStore.trialEndsAt * 1000).toLocaleString(getLanguage()))
+                        : microsoftStore.storeLicense === 'inactive' ? t.settings.storeInactive : t.settings.storeUnavailable}
+                  </strong>
+                  <span className="hint">{t.settings.windowsProxy}</span>
+                </div>
+              )}
 
               {releaseInfo?.isUpdateAvailable && (
                 <div className="banner" role="status">
@@ -409,30 +425,39 @@ export function SettingsPage({
               )}
 
               <div className="settings-btn-row">
-                {releaseInfo?.isUpdateAvailable && onInstallUpdate && (
-                  <button
-                    type="button"
-                    className={`btn sm primary${installingUpdate ? ' busy' : ''}`}
-                    disabled={installingUpdate || checkingUpdates}
-                    aria-busy={installingUpdate}
-                    onClick={() => void onInstallUpdate()}
-                  >
-                    <Icon name={installingUpdate ? 'refresh' : 'download'} />
-                    {installingUpdate
-                      ? (updatePct !== null ? t.settings.downloadingUpdate(updatePct) : t.settings.installingUpdate)
-                      : t.settings.installUpdate}
+                {microsoftStore?.storeId && (
+                  <button type="button" className="btn sm" onClick={() => api.openExternal(`https://apps.microsoft.com/detail/${encodeURIComponent(microsoftStore.storeId!)}`)}>
+                    {t.settings.openStore}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={`btn sm${checkingUpdates ? ' busy' : ''}`}
-                  disabled={checkingUpdates || installingUpdate}
-                  aria-busy={checkingUpdates}
-                  onClick={() => void handleCheckUpdates()}
-                >
-                  <Icon name="refresh" />
-                  {checkingUpdates ? t.settings.checkingUpdates : t.settings.checkUpdates}
-                </button>
+                {!managedByStore && (
+                  <>
+                    {releaseInfo?.isUpdateAvailable && onInstallUpdate && (
+                      <button
+                        type="button"
+                        className={`btn sm primary${installingUpdate ? ' busy' : ''}`}
+                        disabled={installingUpdate || checkingUpdates}
+                        aria-busy={installingUpdate}
+                        onClick={() => void onInstallUpdate()}
+                      >
+                        <Icon name={installingUpdate ? 'refresh' : 'download'} />
+                        {installingUpdate
+                          ? (updatePct !== null ? t.settings.downloadingUpdate(updatePct) : t.settings.installingUpdate)
+                          : t.settings.installUpdate}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={`btn sm${checkingUpdates ? ' busy' : ''}`}
+                      disabled={checkingUpdates || installingUpdate}
+                      aria-busy={checkingUpdates}
+                      onClick={() => void handleCheckUpdates()}
+                    >
+                      <Icon name="refresh" />
+                      {checkingUpdates ? t.settings.checkingUpdates : t.settings.checkUpdates}
+                    </button>
+                  </>
+                )}
                 {onOpenActivityLogs && (
                   <button type="button" className="btn sm" onClick={onOpenActivityLogs}>
                     <Icon name="list" />

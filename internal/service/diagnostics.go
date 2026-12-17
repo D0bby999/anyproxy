@@ -216,18 +216,21 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 	}
 
 	if st.ProfileApplyPending {
-		rep.Items = append(rep.Items, LeakCheckItem{ID: "engine", Name: "Engine & Fail-Closed Guard", Status: "fail", Detail: "The saved routing configuration has not been fully applied."})
+		rep.Items = append(rep.Items, LeakCheckItem{ID: "engine", Name: "Routing Engine", Status: "fail", Detail: "The saved routing configuration has not been fully applied."})
 	} else if st.State == driver.StateRunning && st.Enabled {
-		rep.Items = append(rep.Items, LeakCheckItem{
-			ID:     "engine",
-			Name:   "Engine & Fail-Closed Guard",
-			Status: "ok",
-			Detail: fmt.Sprintf("Active (%s). Unreachable proxies block traffic instead of falling back to Direct.", st.Backend),
-		})
+		item := LeakCheckItem{ID: "engine", Name: "Routing Engine", Status: "ok", Detail: fmt.Sprintf("Active (%s).", st.Backend)}
+		if st.Backend == driver.StoreBackend {
+			item.Status = "warn"
+			item.Detail = "Only apps configured to use the local gateway are routed. Windows proxy settings are unchanged."
+		} else if strings.HasSuffix(st.Backend, "-sysproxy") {
+			item.Status = "warn"
+			item.Detail = "System proxy is active. Apps that ignore it can connect directly."
+		}
+		rep.Items = append(rep.Items, item)
 	} else {
 		rep.Items = append(rep.Items, LeakCheckItem{
 			ID:     "engine",
-			Name:   "Engine & Fail-Closed Guard",
+			Name:   "Routing Engine",
 			Status: "fail",
 			Detail: fmt.Sprintf("Engine is %s. Traffic is not intercepted until AnyProxy is enabled.", st.State),
 		})
@@ -278,7 +281,7 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 					ID:     "proxy_ip",
 					Name:   "Proxy Exit IP",
 					Status: "fail",
-					Detail: fmt.Sprintf("Proxy %s (%s) unreachable. Fail-closed blocks traffic so your real IP does not leak.", activePx.Name, up.Addr()),
+					Detail: fmt.Sprintf("Proxy %s (%s) unreachable. Traffic protection could not be verified.", activePx.Name, up.Addr()),
 				})
 				s.setHealthSnapshot(ProxyHealthStatus{
 					ProxyID:    activePx.ID,
@@ -286,7 +289,7 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 					ProxyAddr:  up.Addr(),
 					Healthy:    false,
 					Checked:    true,
-					FailClosed: st.State == driver.StateRunning && st.Enabled,
+					FailClosed: canInterceptTraffic(st),
 					Error:      derr.Error(),
 					CheckedAt:  rep.CheckedAt,
 				}, healthFailureThreshold)
@@ -302,41 +305,13 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 		}
 
 		if addr := s.InboundAddr(); addr != "" {
-			gwHost, gwPortStr, splitErr := net.SplitHostPort(addr)
-			gwPort, _ := strconv.Atoi(gwPortStr)
-			if splitErr == nil && gwPort > 0 {
-				gwUp := netproxy.Upstream{
-					ID:                "local-gateway",
-					Name:              "Local Gateway",
-					Type:              "SOCKS5",
-					Host:              gwHost,
-					Port:              gwPort,
-					SendDomainToProxy: true,
-				}
-				gwIP, _ := netproxy.LookupExitLocation(ctx, gwUp)
-				if gwIP != "" && (rep.ExitIP == "" || gwIP == rep.ExitIP) {
-					rep.Items = append(rep.Items, LeakCheckItem{
-						ID:     "gateway",
-						Name:   "Local Gateway Route",
-						Status: "ok",
-						Detail: fmt.Sprintf("Local gateway %s exits at %s (matches proxy).", addr, gwIP),
-					})
-				} else if gwIP != "" && rep.ExitIP != "" && gwIP != rep.ExitIP {
-					rep.Items = append(rep.Items, LeakCheckItem{
-						ID:     "gateway",
-						Name:   "Local Gateway Route",
-						Status: "warn",
-						Detail: fmt.Sprintf("Gateway exited at %s while default proxy exited at %s (check higher-priority rules).", gwIP, rep.ExitIP),
-					})
-				} else {
-					rep.Items = append(rep.Items, LeakCheckItem{
-						ID:     "gateway",
-						Name:   "Local Gateway Route",
-						Status: "fail",
-						Detail: fmt.Sprintf("Local gateway %s could not reach exit endpoint (blocked fail-closed or proxy unreachable).", addr),
-					})
-				}
+			item := LeakCheckItem{ID: "gateway", Name: "Local SOCKS5 Handshake", Status: "ok",
+				Detail: "Local gateway responded. No external route was tested through it."}
+			if s.inboundErr != nil || netproxy.CheckLocalGateway(ctx, addr) != nil {
+				item.Status = "fail"
+				item.Detail = "Local gateway unavailable or SOCKS5 handshake failed."
 			}
+			rep.Items = append(rep.Items, item)
 		}
 
 		if p.DnsViaProxy && activePx.SendDomainToProxy {
@@ -362,34 +337,19 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 			})
 		}
 
-		if strings.ToUpper(string(activePx.Type)) == string(pbprofile.ProxySOCKS5) {
+		udpDetail := fmt.Sprintf("%s is TCP-only. Blocking of UDP/QUIC outside the gateway was not verified.", rep.ProxyType)
+		if activePx.Type == pbprofile.ProxySOCKS5 {
 			uCtx, uCancel := context.WithTimeout(ctx, 5*time.Second)
 			assoc, uerr := up.DialUDP(uCtx)
 			uCancel()
 			if uerr == nil {
 				_ = assoc.Close()
-				rep.Items = append(rep.Items, LeakCheckItem{
-					ID:     "udp",
-					Name:   "UDP & QUIC Protection",
-					Status: "ok",
-					Detail: "SOCKS5 UDP ASSOCIATE succeeded. UDP/QUIC traffic relays through proxy.",
-				})
+				udpDetail = "SOCKS5 UDP ASSOCIATE succeeded. App UDP/QUIC routing was not verified."
 			} else {
-				rep.Items = append(rep.Items, LeakCheckItem{
-					ID:     "udp",
-					Name:   "UDP & QUIC Protection",
-					Status: "warn",
-					Detail: "SOCKS5 server rejected UDP ASSOCIATE. UDP/QUIC fails closed instead of leaking direct.",
-				})
+				udpDetail = "SOCKS5 UDP ASSOCIATE failed. UDP/QUIC protection was not verified."
 			}
-		} else {
-			rep.Items = append(rep.Items, LeakCheckItem{
-				ID:     "udp",
-				Name:   "UDP & QUIC Protection",
-				Status: "ok",
-				Detail: fmt.Sprintf("%s proxy is TCP-only; UDP/QUIC is blocked fail-closed with zero direct fallback.", rep.ProxyType),
-			})
 		}
+		rep.Items = append(rep.Items, LeakCheckItem{ID: "udp", Name: "UDP & QUIC Protection", Status: "warn", Detail: udpDetail})
 	}
 
 	hasFail := false
@@ -434,13 +394,17 @@ func (s *Service) CheckActiveProxyHealth(ctx context.Context) ProxyHealthStatus 
 	return s.probeActiveProxyHealth(ctx, true)
 }
 
+func canInterceptTraffic(st driver.EngineStatus) bool {
+	return st.State == driver.StateRunning && st.Enabled && st.Backend != driver.StoreBackend && !strings.HasSuffix(st.Backend, "-sysproxy")
+}
+
 func (s *Service) probeActiveProxyHealth(ctx context.Context, immediate bool) ProxyHealthStatus {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
 		return s.ProxyHealth()
 	}
 	st := s.Status()
-	engineActive := st.State == driver.StateRunning && st.Enabled
+	engineActive := canInterceptTraffic(st)
 
 	if p.DefaultProxyID == "" {
 		hs := ProxyHealthStatus{Healthy: true, Checked: false, FailClosed: false}
@@ -512,7 +476,7 @@ func (s *Service) probeActiveProxyHealth(ctx context.Context, immediate bool) Pr
 	}
 	s.setHealthSnapshot(hs, fails)
 	if unhealthy && wasHealthy && s.logs != nil {
-		s.logs.LogActivity("WARN", fmt.Sprintf("Active proxy %s (%s) is unreachable; fail-closed is blocking traffic (%v)", activePx.Name, addr, derr))
+		s.logs.LogActivity("WARN", fmt.Sprintf("Active proxy %s (%s) is unreachable (%v)", activePx.Name, addr, derr))
 	}
 	return hs
 }

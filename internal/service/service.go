@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -88,9 +89,14 @@ func NewWithAddr(st *store.Store, vault secrets.Store, drv driver.Driver, listen
 		Tracker:    tracker,
 		Logs:       logs,
 	})
-	inboundErr := inboundSrv.Start()
-	if inboundErr != nil {
-		logs.LogActivity("ERROR", inboundErr.Error())
+	var inboundErr error
+	if gateway, ok := drv.(*driver.StoreGateway); ok {
+		gateway.Server = inboundSrv
+	} else {
+		inboundErr = inboundSrv.Start()
+		if inboundErr != nil {
+			logs.LogActivity("ERROR", inboundErr.Error())
+		}
 	}
 
 	s := &Service{
@@ -142,6 +148,20 @@ func (s *Service) RecoverSystemProxy() {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 	if s.store == nil || s.inboundErr != nil || s.needsDriverStop {
+		return
+	}
+	if _, ok := s.drv.(*driver.StoreGateway); ok {
+		return
+	}
+	backend := s.drv.Status().Backend
+	if runtime.GOOS == "windows" && (backend == "windows-sysproxy" || backend == "windows-windivert") {
+		// A crash can precede saving the state marker or a switch to WinDivert.
+		mgr := driver.NewSysProxyManager(driver.DefaultSysProxyHost, driver.DefaultSysProxyPort)
+		if err := mgr.Disable(); err != nil {
+			s.logs.LogActivity("ERROR", "System proxy recovery failed: "+err.Error())
+		} else if v, _ := s.store.GetSetting(settingSysProxyOn); v == "1" {
+			_ = s.store.SetSetting(settingSysProxyOn, "0")
+		}
 		return
 	}
 	if v, _ := s.store.GetSetting(settingSysProxyOn); v != "1" {
@@ -795,7 +815,7 @@ func (s *Service) StartEngine(ctx context.Context) (driver.EngineStatus, error) 
 	if err := s.drv.Start(ctx); err != nil {
 		return s.Status(), err
 	}
-	if s.store != nil {
+	if _, local := s.drv.(*driver.StoreGateway); !local && s.store != nil {
 		_ = s.store.SetSetting(settingSysProxyOn, "1")
 	}
 	st := s.Status()
@@ -822,7 +842,7 @@ func (s *Service) stopOwnedDriver() error {
 		return err
 	}
 	s.needsDriverStop = false
-	if s.store != nil {
+	if _, local := s.drv.(*driver.StoreGateway); !local && s.store != nil {
 		return s.store.SetSetting(settingSysProxyOn, "0")
 	}
 	return nil

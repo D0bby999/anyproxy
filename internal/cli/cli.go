@@ -122,6 +122,10 @@ func Run(ctx context.Context, svc *service.Service, args []string, in io.Reader,
 		return nil
 	}
 	if opts.CheckUpdate {
+		if update.ManagedByStore {
+			_, _ = fmt.Fprintln(out, update.ErrStoreManaged)
+			return nil
+		}
 		_, _ = fmt.Fprintln(out, "Checking for AnyProxy updates...")
 		info, err := update.CheckForUpdates(ctx, "")
 		if err != nil {

@@ -90,6 +90,9 @@ func runCLI(args []string) int {
 	vault := secrets.NewVault(dirs.Vault(), secrets.Keychain{})
 	svc := service.New(st, vault, nil)
 	defer func() { _ = svc.Close() }()
+	if goruntime.GOOS == "windows" {
+		svc.RecoverSystemProxy()
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

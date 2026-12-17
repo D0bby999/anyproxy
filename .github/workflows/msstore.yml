@@ -1,0 +1,47 @@
+name: Microsoft Store MSIX
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      partner_package:
+        description: Build the unsigned AnyProxy upload for Partner Center (no submission)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: go test -tags msstore -count=1 ./internal/...
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+      - name: Build and validate MSIX
+        env:
+          PARTNER_PACKAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.partner_package }}
+          MSSTORE_NAME: ${{ vars.MSSTORE_NAME }}
+          MSSTORE_PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+          MSSTORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME }}
+          MSSTORE_ID: ${{ vars.MSSTORE_ID }}
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          ./windows/store/build.ps1 -TestPackage:($env:PARTNER_PACKAGE -ne 'true')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anyproxy-msix-x64
+          path: dist/*.msix*
+          if-no-files-found: error
