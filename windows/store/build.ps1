@@ -41,7 +41,7 @@ try {
     if ($LASTEXITCODE) { throw 'Wails build failed' }
     Copy-Item build/bin/AnyProxy.Store.exe "$stage/AnyProxy.exe"
     Copy-Item LICENSE,NOTICE $stage
-    & cl.exe /nologo /std:c++17 /EHsc /MT /O2 /LD windows/store/license.cpp "/Fo$work/license.obj" "/Fe$stage/AnyProxy.Store.dll" /link windowsapp.lib user32.lib "/IMPLIB:$work/license.lib"
+    & cl.exe /nologo /std:c++20 /EHsc /MT /O2 /LD windows/store/license.cpp "/Fo$work/license.obj" "/Fe$stage/AnyProxy.Store.dll" /link windowsapp.lib user32.lib "/IMPLIB:$work/license.lib"
     if ($LASTEXITCODE) { throw 'Store license bridge build failed' }
     $bridge = [Runtime.InteropServices.NativeLibrary]::Load("$stage/AnyProxy.Store.dll")
     try { [Runtime.InteropServices.NativeLibrary]::GetExport($bridge, 'ReadStoreLicense') | Out-Null }

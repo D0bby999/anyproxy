@@ -19,7 +19,7 @@ static BOOL CALLBACK findWindow(HWND hwnd, LPARAM data) {
 
 static int64_t queryLicense() {
     using namespace winrt::Windows;
-    ApplicationModel::Package::Current();
+    if (!ApplicationModel::Package::Current()) return -1;
     auto context = Services::Store::StoreContext::GetDefault();
     HWND owner = nullptr;
     EnumWindows(findWindow, reinterpret_cast<LPARAM>(&owner));
