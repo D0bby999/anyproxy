@@ -375,6 +375,66 @@ export namespace pbprofile {
 
 export namespace service {
 	
+	export class LeakCheckItem {
+	    id: string;
+	    name: string;
+	    status: string;
+	    detail: string;
+
+	    static createFrom(source: any = {}) {
+	        return new LeakCheckItem(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.status = source["status"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class LeakReport {
+	    overall: string;
+	    exitIp?: string;
+	    country?: string;
+	    proxyName?: string;
+	    proxyType?: string;
+	    checkedAt: string;
+	    items: LeakCheckItem[];
+
+	    static createFrom(source: any = {}) {
+	        return new LeakReport(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.overall = source["overall"];
+	        this.exitIp = source["exitIp"];
+	        this.country = source["country"];
+	        this.proxyName = source["proxyName"];
+	        this.proxyType = source["proxyType"];
+	        this.checkedAt = source["checkedAt"];
+	        this.items = this.convertValues(source["items"], LeakCheckItem);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ProfileListSummary {
 	    names: string[];
 	    active: string;
@@ -387,6 +447,66 @@ export namespace service {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.names = source["names"];
 	        this.active = source["active"];
+	    }
+	}
+	export class ProxyHealthStatus {
+	    proxyId?: string;
+	    proxyName?: string;
+	    proxyAddr?: string;
+	    healthy: boolean;
+	    checked: boolean;
+	    failClosed: boolean;
+	    latencyMs?: number;
+	    error?: string;
+	    checkedAt?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new ProxyHealthStatus(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.proxyId = source["proxyId"];
+	        this.proxyName = source["proxyName"];
+	        this.proxyAddr = source["proxyAddr"];
+	        this.healthy = source["healthy"];
+	        this.checked = source["checked"];
+	        this.failClosed = source["failClosed"];
+	        this.latencyMs = source["latencyMs"];
+	        this.error = source["error"];
+	        this.checkedAt = source["checkedAt"];
+	    }
+	}
+	export class RuleSimulationResult {
+	    matched: boolean;
+	    ruleId?: string;
+	    ruleName?: string;
+	    ruleIndex: number;
+	    action: string;
+	    proxyId?: string;
+	    proxyName?: string;
+	    proxyAddr?: string;
+	    viaDefault: boolean;
+	    failClosed: boolean;
+	    reason: string;
+
+	    static createFrom(source: any = {}) {
+	        return new RuleSimulationResult(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.matched = source["matched"];
+	        this.ruleId = source["ruleId"];
+	        this.ruleName = source["ruleName"];
+	        this.ruleIndex = source["ruleIndex"];
+	        this.action = source["action"];
+	        this.proxyId = source["proxyId"];
+	        this.proxyName = source["proxyName"];
+	        this.proxyAddr = source["proxyAddr"];
+	        this.viaDefault = source["viaDefault"];
+	        this.failClosed = source["failClosed"];
+	        this.reason = source["reason"];
 	    }
 	}
 

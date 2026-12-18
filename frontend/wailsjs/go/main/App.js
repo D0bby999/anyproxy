@@ -6,8 +6,16 @@ export function ActiveProfile() {
   return window['go']['main']['App']['ActiveProfile']();
 }
 
+export function CheckActiveProxyHealth() {
+  return window['go']['main']['App']['CheckActiveProxyHealth']();
+}
+
 export function CheckForUpdates() {
   return window['go']['main']['App']['CheckForUpdates']();
+}
+
+export function CheckLeak() {
+  return window['go']['main']['App']['CheckLeak']();
 }
 
 export function ClearActivityLogs() {
@@ -90,8 +98,16 @@ export function PickProcessExecutable() {
   return window['go']['main']['App']['PickProcessExecutable']();
 }
 
+export function ProxyHealth() {
+  return window['go']['main']['App']['ProxyHealth']();
+}
+
 export function RenameProfile(arg1, arg2) {
   return window['go']['main']['App']['RenameProfile'](arg1, arg2);
+}
+
+export function RetryProfileSync() {
+  return window['go']['main']['App']['RetryProfileSync']();
 }
 
 export function SaveLogFilters(arg1) {
@@ -106,10 +122,6 @@ export function SaveRule(arg1) {
   return window['go']['main']['App']['SaveRule'](arg1);
 }
 
-export function RetryProfileSync() {
-  return window['go']['main']['App']['RetryProfileSync']();
-}
-
 export function SetCompactMode(arg1, arg2) {
   return window['go']['main']['App']['SetCompactMode'](arg1, arg2);
 }
@@ -120,6 +132,10 @@ export function SetDefaultProxy(arg1) {
 
 export function SetEngineEnabled(arg1) {
   return window['go']['main']['App']['SetEngineEnabled'](arg1);
+}
+
+export function SimulateRule(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SimulateRule'](arg1, arg2, arg3, arg4);
 }
 
 export function StartEngine() {
@@ -148,6 +164,10 @@ export function TestProxy(arg1, arg2, arg3) {
 
 export function ToggleRule(arg1, arg2) {
   return window['go']['main']['App']['ToggleRule'](arg1, arg2);
+}
+
+export function TrimMemory() {
+  return window['go']['main']['App']['TrimMemory']();
 }
 
 export function UpdateOptions(arg1, arg2, arg3, arg4) {
