@@ -23,6 +23,7 @@ import (
 	"github.com/D0bby999/anyproxy/internal/secrets"
 	"github.com/D0bby999/anyproxy/internal/service"
 	"github.com/D0bby999/anyproxy/internal/store"
+	"github.com/D0bby999/anyproxy/internal/update"
 )
 
 //go:embed all:frontend/dist
@@ -36,6 +37,10 @@ func main() {
 	}
 
 	app := NewApp()
+	about := "Per-application proxy manager for macOS & Windows\nAnyTools Ecosystem"
+	if update.ManagedByStore {
+		about = "HTTP and SOCKS5 proxy gateway\nCassau, LLC"
+	}
 	err := wails.Run(&options.App{
 		Title:     "AnyProxy",
 		Width:     1080,
@@ -58,7 +63,7 @@ func main() {
 			TitleBar: mac.TitleBarHiddenInset(),
 			About: &mac.AboutInfo{
 				Title:   "AnyProxy",
-				Message: "Per-application proxy manager for macOS & Windows\nAnyTools Ecosystem",
+				Message: about,
 			},
 		},
 		Windows: &windows.Options{

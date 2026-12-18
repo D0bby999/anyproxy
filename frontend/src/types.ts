@@ -76,6 +76,10 @@ export interface ProfileListSummary {
   active: string
 }
 
+export function storeManaged(engine: EngineStatus | null) {
+  return engine?.backend === 'macos-store-gateway' || engine?.backend === 'windows-store-gateway'
+}
+
 export interface EngineStatus {
   state: EngineState
   enabled: boolean

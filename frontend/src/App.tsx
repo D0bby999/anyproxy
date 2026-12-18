@@ -13,6 +13,7 @@ import { RulesPage } from './pages/rules-page'
 import { ConnectionsPage } from './pages/connections-page'
 import { ActivityPage } from './pages/activity-page'
 import { SettingsPage } from './pages/settings-page'
+import { storeManaged } from './types'
 import type {
   Profile,
   ProfileListSummary,
@@ -25,10 +26,6 @@ import type {
   ReleaseInfo,
   ProxyHealthStatus,
 } from './types'
-
-function storeManaged(engine: EngineStatus | null) {
-  return engine?.backend === 'windows-store-gateway'
-}
 
 export default function App() {
   const [page, setPage] = useState<Page>('connections')
@@ -642,6 +639,7 @@ export default function App() {
 
         {page === 'proxies' && (
           <ProxiesPage
+            showPartners={!!engine && !storeManaged(engine)}
             proxies={profile?.proxies || []}
             defaultProxyId={profile?.defaultProxyId || ''}
             onSaveProxy={async (px, opts) => {
@@ -669,6 +667,7 @@ export default function App() {
 
         {page === 'rules' && (
           <RulesPage
+            gatewayOnly={engine?.backend === 'macos-store-gateway'}
             rules={profile?.rules || []}
             proxies={profile?.proxies || []}
             defaultProxyId={profile?.defaultProxyId || ''}

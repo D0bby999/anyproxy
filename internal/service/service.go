@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"runtime"
 	"strings"
 	"sync"
@@ -82,15 +83,20 @@ func NewWithAddr(st *store.Store, vault secrets.Store, drv driver.Driver, listen
 	if drv == nil {
 		drv = driver.NewPlatformDriver(dns, tracker, logs)
 	}
-	inboundSrv := inbound.NewServer(inbound.Config{
+	cfg := inbound.Config{
 		ListenAddr: listenAddr,
 		Vault:      vault,
 		DNS:        dns,
 		Tracker:    tracker,
 		Logs:       logs,
-	})
+	}
+	gateway, local := drv.(*driver.StoreGateway)
+	if local && gateway.IsMacStore() {
+		cfg.ProcessResolver = func(net.Addr) inbound.ProcessInfo { return inbound.ProcessInfo{Name: "unknown"} }
+	}
+	inboundSrv := inbound.NewServer(cfg)
 	var inboundErr error
-	if gateway, ok := drv.(*driver.StoreGateway); ok {
+	if local {
 		gateway.Server = inboundSrv
 	} else {
 		inboundErr = inboundSrv.Start()
@@ -315,6 +321,9 @@ func (s *Service) DeleteProfile(name string) (pbprofile.Profile, error) {
 func (s *Service) ImportProfileJSON(raw []byte, makeActive bool) (pbprofile.Profile, error) {
 	parsed, err := pbprofile.ParseProfile(bytes.NewReader(raw))
 	if err != nil {
+		return pbprofile.Profile{}, err
+	}
+	if err := s.validateRuleScope(parsed.Rules...); err != nil {
 		return pbprofile.Profile{}, err
 	}
 	passwordsByIdx := make([]string, len(parsed.Proxies))
@@ -585,7 +594,24 @@ func (s *Service) TestProxy(ctx context.Context, proxyID, targetHost string, tar
 	return report, nil
 }
 
+func (s *Service) validateRuleScope(rules ...pbprofile.ProxyRule) error {
+	gateway, ok := s.drv.(*driver.StoreGateway)
+	if !ok || !gateway.IsMacStore() {
+		return nil
+	}
+	for _, r := range rules {
+		process := strings.TrimSpace(r.ProcessNames)
+		if r.Enabled && (r.ExcludeProcess || (process != "" && process != "*")) {
+			return fmt.Errorf("Mac App Store sandbox cannot identify other apps: set rule %q to all apps or disable it", r.Name)
+		}
+	}
+	return nil
+}
+
 func (s *Service) SaveRule(r pbprofile.ProxyRule) (pbprofile.Profile, error) {
+	if err := s.validateRuleScope(r); err != nil {
+		return pbprofile.Profile{}, err
+	}
 	r.Protocol = pbprofile.RuleProtocol(strings.ToUpper(string(r.Protocol)))
 	r.Action = pbprofile.RuleAction(strings.ToUpper(string(r.Action)))
 	if r.ExcludeProcess {
@@ -683,6 +709,9 @@ func (s *Service) ToggleRule(ruleID string, enabled bool) (pbprofile.Profile, er
 	for i := range p.Rules {
 		if p.Rules[i].ID == ruleID {
 			p.Rules[i].Enabled = enabled
+			if err := s.validateRuleScope(p.Rules[i]); err != nil {
+				return pbprofile.Profile{}, err
+			}
 			break
 		}
 	}
@@ -764,6 +793,9 @@ func (s *Service) ImportRulesJSON(raw []byte) (pbprofile.Profile, error) {
 	}
 	imported, err := pbprofile.ParseRulesJSON(bytes.NewReader(raw), p.DefaultProxyID)
 	if err != nil {
+		return pbprofile.Profile{}, err
+	}
+	if err := s.validateRuleScope(imported...); err != nil {
 		return pbprofile.Profile{}, err
 	}
 	for _, r := range imported {
@@ -950,6 +982,9 @@ func (s *Service) syncActiveProfileToDriver() error {
 func (s *Service) applyActiveProfile() error {
 	p, err := s.store.ActiveProfile()
 	if err != nil {
+		return err
+	}
+	if err := s.validateRuleScope(p.Rules...); err != nil {
 		return err
 	}
 	s.hydratePasswords(&p)

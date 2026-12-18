@@ -15,6 +15,8 @@ Dự án được xây dựng bằng **Go + Wails v2 + React/TypeScript**, phát
 
 ## Tài liệu
 
+- [Mac App Store Edition](docs/mac-app-store.md) — gateway chạy trong App Sandbox, gói Universal và hướng dẫn ký để thử qua TestFlight.
+
 - [Microsoft Store Edition](docs/microsoft-store.md) — bản MSIX x64, giấy phép, dùng thử và kiểm tra gateway. Khác bản Desktop, bản Store không cài WinDivert hoặc tự thay đổi proxy Windows.
 
 - **[Hướng dẫn sử dụng (User Guide)](docs/user-guide.md)** — Cách dùng GUI, tạo/sắp xếp Routing Rules, kiểm tra proxy 5 bước, Compact Mode, CLI flags, tích hợp `curl` / Burp Suite / AnyProfile, và xử lý sự cố.

@@ -10,6 +10,37 @@ jobs:
   windows:
     uses: ./.github/workflows/windows.yml
 
+  mac-app-store:
+    name: Mac App Store (sandbox test package)
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: go test -race -tags mas -count=1 ./internal/...
+      - run: python3 -B -m unittest discover -s macos -p 'test_mas_signing.py'
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+      - name: Check installer permissions under a restrictive umask
+        run: |
+          (umask 077; make build-mas)
+          pkgutil --expand dist/AnyProxy-mas-test.pkg "$RUNNER_TEMP/mas"
+          lsbom "$RUNNER_TEMP/mas/dev.anyproxy.app.pkg/Bom" | awk '
+            $1 != "." && $2 !~ /^(40755|100644|100755)$/ { print "Unexpected mode:", $1, $2; exit 1 }
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anyproxy-mas-test-universal
+          path: dist/AnyProxy-mas-test.pkg
+          if-no-files-found: error
+
   go:
     name: Go lint & test
     runs-on: macos-15

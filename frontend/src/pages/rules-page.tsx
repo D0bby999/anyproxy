@@ -135,6 +135,7 @@ type StarterTemplateId = 'proxy-browser' | 'exclude-app' | 'bypass-lan' | 'block
 type ActionFilter = 'all' | 'proxy' | 'direct' | 'block'
 
 export function RulesPage({
+  gatewayOnly = false,
   rules,
   proxies,
   defaultProxyId = '',
@@ -150,6 +151,7 @@ export function RulesPage({
   onExportRules,
   onSimulateRule,
 }: {
+  gatewayOnly?: boolean
   rules: ProxyRule[]
   proxies: ProxyConfig[]
   defaultProxyId?: string
@@ -275,9 +277,9 @@ export function RulesPage({
     advanced: boolean
   ) => {
     setError('')
-    setAppMode(mode)
+    setAppMode(gatewayOnly && !draft.id ? 'all' : mode)
     setAppDraft('')
-    setShowAdvanced(advanced)
+    setShowAdvanced(gatewayOnly || advanced)
     setEditing(draft)
     setShowModal(true)
   }
@@ -755,14 +757,14 @@ export function RulesPage({
                 text={t.rules.emptyText}
               >
                 <div className="rule-templates">
-                  <button type="button" className="btn sm" onClick={() => handleOpenTemplate('proxy-browser')}>
+                  {!gatewayOnly && <button type="button" className="btn sm" onClick={() => handleOpenTemplate('proxy-browser')}>
                     <Icon name="globe" className="icon xs" />
                     {t.rules.templateProxyBrowser}
-                  </button>
-                  <button type="button" className="btn sm" onClick={() => handleOpenTemplate('exclude-app')}>
+                  </button>}
+                  {!gatewayOnly && <button type="button" className="btn sm" onClick={() => handleOpenTemplate('exclude-app')}>
                     <Icon name="rules" className="icon xs" />
                     {t.rules.templateExcludeApp}
-                  </button>
+                  </button>}
                   <button type="button" className="btn sm" onClick={() => handleOpenTemplate('bypass-lan')}>
                     <Icon name="shield" className="icon xs" />
                     {t.rules.templateBypassLan}
@@ -1043,6 +1045,7 @@ export function RulesPage({
 
       {showModal && editing && (
         <RuleEditorDialog
+          gatewayOnly={gatewayOnly}
           editing={editing}
           appMode={appMode}
           appDraft={appDraft}
@@ -1169,6 +1172,7 @@ export function RulesPage({
 }
 
 function RuleEditorDialog({
+  gatewayOnly,
   editing,
   appMode,
   appDraft,
@@ -1189,6 +1193,7 @@ function RuleEditorDialog({
   onSave,
   onClose,
 }: {
+  gatewayOnly: boolean
   editing: ProxyRule
   appMode: 'all' | 'include' | 'exclude'
   appDraft: string
@@ -1349,6 +1354,7 @@ function RuleEditorDialog({
               <div className="seg rule-seg-full" role="group" aria-label={t.rules.appMatchMode}>
                 <button
                   type="button"
+                  disabled={gatewayOnly}
                   aria-pressed={appMode === 'include'}
                   onClick={() => {
                     onAppModeChange('include')
@@ -1360,6 +1366,7 @@ function RuleEditorDialog({
                 </button>
                 <button
                   type="button"
+                  disabled={gatewayOnly}
                   aria-pressed={appMode === 'exclude'}
                   onClick={() => {
                     onAppModeChange('exclude')
@@ -1384,7 +1391,7 @@ function RuleEditorDialog({
               </div>
 
               {appMode === 'all' ? (
-                <span className="hint">{t.rules.noAppsSelected}</span>
+                <span className="hint">{gatewayOnly ? t.rules.gatewayScope : t.rules.noAppsSelected}</span>
               ) : (
                 <>
                   {editing.action === 'proxy' && (

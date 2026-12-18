@@ -2,7 +2,7 @@
 import React, { useState } from 'react'
 import { Icon, LogoMark } from './icons'
 import { t } from '../i18n'
-import { formatProxyLocation, type CheckReport, type EngineStatus, type Flow, type Profile, type ProxyConfig } from '../types'
+import { formatProxyLocation, storeManaged, type CheckReport, type EngineStatus, type Flow, type Profile, type ProxyConfig } from '../types'
 import type { Page } from './sidebar'
 
 export function CompactView({
@@ -124,7 +124,7 @@ export function CompactView({
               <span>127.0.0.1:10800</span>
             </button>
           </div>
-          {engine?.backend === 'windows-store-gateway' && (
+          {storeManaged(engine) && (
             <p className="engine-notice" role="status">{t.engine.gatewayOnly}</p>
           )}
           {engine?.backend === 'windows-sysproxy' && (

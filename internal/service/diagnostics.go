@@ -219,9 +219,9 @@ func (s *Service) CheckLeak(ctx context.Context) (LeakReport, error) {
 		rep.Items = append(rep.Items, LeakCheckItem{ID: "engine", Name: "Routing Engine", Status: "fail", Detail: "The saved routing configuration has not been fully applied."})
 	} else if st.State == driver.StateRunning && st.Enabled {
 		item := LeakCheckItem{ID: "engine", Name: "Routing Engine", Status: "ok", Detail: fmt.Sprintf("Active (%s).", st.Backend)}
-		if st.Backend == driver.StoreBackend {
+		if driver.IsStoreGateway(st.Backend) {
 			item.Status = "warn"
-			item.Detail = "Only apps configured to use the local gateway are routed. Windows proxy settings are unchanged."
+			item.Detail = "Only apps configured to use the local gateway are routed. System proxy settings are unchanged."
 		} else if strings.HasSuffix(st.Backend, "-sysproxy") {
 			item.Status = "warn"
 			item.Detail = "System proxy is active. Apps that ignore it can connect directly."
@@ -395,7 +395,7 @@ func (s *Service) CheckActiveProxyHealth(ctx context.Context) ProxyHealthStatus 
 }
 
 func canInterceptTraffic(st driver.EngineStatus) bool {
-	return st.State == driver.StateRunning && st.Enabled && st.Backend != driver.StoreBackend && !strings.HasSuffix(st.Backend, "-sysproxy")
+	return st.State == driver.StateRunning && st.Enabled && !driver.IsStoreGateway(st.Backend) && !strings.HasSuffix(st.Backend, "-sysproxy")
 }
 
 func (s *Service) probeActiveProxyHealth(ctx context.Context, immediate bool) ProxyHealthStatus {

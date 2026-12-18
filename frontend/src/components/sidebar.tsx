@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { t } from '../i18n'
 import { Icon, LogoMark } from './icons'
 import { BuyProxies } from './buy-proxies'
-import { formatProxyLocation, type CheckReport, type EngineStatus, type ProfileListSummary, type ProxyConfig } from '../types'
+import { formatProxyLocation, storeManaged, type CheckReport, type EngineStatus, type ProfileListSummary, type ProxyConfig } from '../types'
 
 export type Page = 'connections' | 'activity' | 'proxies' | 'rules' | 'settings'
 
@@ -306,7 +306,7 @@ export function Sidebar({
       </nav>
 
       <div className="sidefoot nodrag">
-        <BuyProxies className="navitem nodrag" compact={collapsed} />
+        {engine && !storeManaged(engine) && <BuyProxies className="navitem nodrag" compact={collapsed} />}
         <button
           className="navitem"
           aria-current={page === 'settings' ? 'page' : undefined}
@@ -324,7 +324,7 @@ export function Sidebar({
               type="button"
               className="sb-copy-pill"
               onClick={() => void handleCopyLocal()}
-              title={engine?.backend === 'windows-store-gateway' ? t.engine.copyEndpoint : `${t.engine.copyEndpoint} — ${t.engine.localNotice}`}
+              title={storeManaged(engine) ? t.engine.copyEndpoint : `${t.engine.copyEndpoint} — ${t.engine.localNotice}`}
             >
               <span className="enginechip">
                 <span className={`state ${isRunning ? 'ok' : 'warn'}`} />
@@ -335,7 +335,7 @@ export function Sidebar({
                 <Icon name={copiedEndpoint ? 'check' : 'copy'} />
               </span>
             </button>
-            {engine?.backend === 'windows-store-gateway' && (
+            {storeManaged(engine) && (
               <p className="engine-notice" role="status">{t.engine.gatewayOnly}</p>
             )}
             {engine?.backend === 'windows-sysproxy' && (

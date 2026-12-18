@@ -13,7 +13,7 @@ SIGN_FLAGS ?= $(if $(findstring Developer ID,$(SIGN_ID)),--options runtime --tim
 NOTARY_PROFILE ?=
 NOTARY_ENV     ?=
 
-.PHONY: dev build sign-macos package-macos verify-macos-sig notarize-macos build-windows build-msstore test lint build-ne smoke-ne
+.PHONY: dev build sign-macos package-macos verify-macos-sig notarize-macos build-windows build-msstore test lint build-ne smoke-ne build-mas package-mas upload-mas
 
 dev:
 	$(WAILS) dev
@@ -41,6 +41,13 @@ build-ne:
 
 smoke-ne:
 	./scripts/ne-smoke.sh $(APP)
+
+build-mas package-mas:
+	WAILS="$(WAILS)" VERSION="$(VERSION)" ./macos/build-mas.sh $@
+
+upload-mas: package-mas
+	@test -n "$(APPLE_KEY_ID)" && test -n "$(APPLE_ISSUER)" || (echo "error: set APPLE_KEY_ID and APPLE_ISSUER (with AuthKey_<ID>.p8 in ~/.appstoreconnect/private_keys/)" >&2; exit 1)
+	xcrun altool --upload-app --type macos --file "dist/AnyProxy-mas.pkg" --apiKey "$(APPLE_KEY_ID)" --apiIssuer "$(APPLE_ISSUER)"
 
 sign-macos:
 	@test -n "$(DEV_ID)" || (echo "error: no Developer ID Application certificate found in Keychain" >&2; exit 1)
@@ -118,6 +125,10 @@ lint:
 	@mkdir -p frontend/dist && test -f frontend/dist/index.html || touch frontend/dist/index.html
 	gofmt -l . | (! grep .) || (echo "gofmt needed" >&2; exit 1)
 	go vet ./...
+	go vet -tags mas ./...
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
-	@if [ "$$(uname -s)" = "Darwin" ]; then xcrun swiftc -target $(ARCH)-apple-macos11.0 -module-name AnyProxyExtension -typecheck macos/extension/*.swift; fi
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		xcrun swiftc -target $(ARCH)-apple-macos11.0 -module-name AnyProxyExtension -typecheck macos/extension/*.swift && \
+		xcrun swiftc -target $(ARCH)-apple-macos11.0 -module-name AnyProxyTunnel -application-extension -parse-as-library -typecheck macos/mas-extension/*.swift; \
+	fi
 

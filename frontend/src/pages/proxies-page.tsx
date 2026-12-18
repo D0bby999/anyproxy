@@ -9,6 +9,7 @@ import { t } from '../i18n'
 import { formatProxyLocation, type CheckReport, type ProxyConfig } from '../types'
 
 export function ProxiesPage({
+  showPartners = true,
   proxies,
   defaultProxyId,
   onSaveProxy,
@@ -16,6 +17,7 @@ export function ProxiesPage({
   onSetDefault,
   onTestProxy,
 }: {
+  showPartners?: boolean
   proxies: ProxyConfig[]
   defaultProxyId: string
   onSaveProxy: (px: ProxyConfig, opts?: { silent?: boolean }) => Promise<ProxyConfig | void>
@@ -205,7 +207,7 @@ export function ProxiesPage({
             {t.engine.direct}
           </button>
         )}
-        <BuyProxies />
+        {showPartners && <BuyProxies />}
         <button className="btn primary nodrag" onClick={handleOpenAdd}>
           <Icon name="plus" />
           {t.proxies.newBtn}
@@ -243,7 +245,7 @@ export function ProxiesPage({
                 text={t.proxies.emptyText}
               >
                 <div className="row">
-                  <BuyProxies className="btn buy" />
+                  {showPartners && <BuyProxies className="btn buy" />}
                   <button className="btn primary" onClick={handleOpenAdd}>
                     <Icon name="plus" />
                     {t.proxies.newBtn}

@@ -12,6 +12,20 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('limits Mac App Store rules to gateway destinations', async () => {
+  render(
+    <RulesPage gatewayOnly rules={[]} proxies={[]} onSaveRule={vi.fn()} onDeleteRule={vi.fn()}
+      onToggleRule={vi.fn()} onMoveRule={vi.fn()} onCloneRule={vi.fn()} />
+  )
+  expect(screen.queryByText(t.rules.templateProxyBrowser)).toBeNull()
+  await userEvent.click(screen.getAllByRole('button', { name: t.rules.newBtn })[0])
+  const editor = within(screen.getByRole('dialog', { name: t.rules.newBtn }))
+  expect(editor.getByText(t.rules.gatewayScope)).toBeTruthy()
+  expect(editor.getByRole('button', { name: t.rules.matchInclude }).hasAttribute('disabled')).toBe(true)
+  expect(editor.getByRole('button', { name: t.rules.matchExclude }).hasAttribute('disabled')).toBe(true)
+  expect(editor.getByLabelText(t.rules.targets)).toBeTruthy()
+})
+
 it('picks/removes multiple apps as chips, keeps Advanced collapsed by default, and saves rule', async () => {
   const user = userEvent.setup()
   const proxy: ProxyConfig = {

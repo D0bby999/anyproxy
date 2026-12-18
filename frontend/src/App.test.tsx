@@ -31,6 +31,26 @@ it('retries applying a saved profile without saving the rule again', async () =>
   }
 })
 
+it('shows the Mac App Store gateway without external updates or partner purchases', async () => {
+  localStorage.removeItem('anyproxy.updateCheckedAt')
+  const engine = await stubApp.Status()
+  vi.spyOn(stubApp, 'Status').mockResolvedValue({ ...engine, backend: 'macos-store-gateway' })
+  const check = vi.spyOn(stubApp, 'CheckForUpdates')
+  try {
+    render(<App />)
+    await screen.findByText(t.engine.gatewayOnly)
+    await userEvent.click(screen.getByText(t.nav.proxies))
+    expect(screen.queryByText(t.proxies.buy)).toBeNull()
+    await userEvent.click(screen.getByText(t.nav.settings))
+    await screen.findByText(t.settings.macStoreUpdates)
+    expect(screen.queryByText(t.settings.openStore)).toBeNull()
+    expect(screen.queryByText(t.settings.checkUpdates)).toBeNull()
+    expect(check).not.toHaveBeenCalled()
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
 it('shows the Microsoft trial and opens its listing without checking GitHub', async () => {
   localStorage.removeItem('anyproxy.updateCheckedAt')
   const engine = await stubApp.Status()

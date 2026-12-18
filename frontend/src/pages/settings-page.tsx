@@ -382,7 +382,7 @@ export function SettingsPage({
 
               <div className="settings-row-copy">
                 <span className="settings-version-title">{t.appName}</span>
-                <span className="hint">{microsoftStore ? t.settings.storeUpdates : t.settings.aboutDesc}</span>
+                <span className="hint">{microsoftStore ? t.settings.storeUpdates : managedByStore ? t.settings.macStoreUpdates : t.settings.aboutDesc}</span>
               </div>
               {microsoftStore && (
                 <div className="settings-row-copy">

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"github.com/D0bby999/anyproxy/internal/update"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -17,11 +18,13 @@ func appMenu(app *App) *menu.Menu {
 		showAboutPanel()
 	})
 	appSub.AddSeparator()
-	appSub.AddText("Check for Updates…", nil, func(_ *menu.CallbackData) {
-		if app != nil {
-			app.openMenuDestination("check-update")
-		}
-	})
+	if !update.ManagedByStore {
+		appSub.AddText("Check for Updates…", nil, func(_ *menu.CallbackData) {
+			if app != nil {
+				app.openMenuDestination("check-update")
+			}
+		})
+	}
 	appSub.AddText("Settings…", keys.CmdOrCtrl(","), func(_ *menu.CallbackData) {
 		if app != nil {
 			app.openMenuDestination("settings")
