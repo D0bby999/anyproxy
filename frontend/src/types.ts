@@ -129,6 +129,7 @@ export interface ConnectionLogEntry {
   action: RuleAction
   proxyName: string
   ruleName: string
+  error?: string
   bytesIn: number
   bytesOut: number
   durationMs: number

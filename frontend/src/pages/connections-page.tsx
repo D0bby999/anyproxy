@@ -332,14 +332,16 @@ export function ConnectionsPage({
                         <td className="col-route">
                           <span
                             className={`chip ${
-                              l.action === 'proxy'
-                                ? 'accent'
-                                : l.action === 'block'
+                              l.error || l.action === 'block'
                                 ? 'danger'
+                                : l.action === 'proxy'
+                                ? 'accent'
                                 : 'ok'
                             }`}
                             title={
-                              l.action === 'proxy' && l.proxyName
+                              l.error
+                                ? `${l.action.toUpperCase()} (${t.connections.failed}): ${l.error}`
+                                : l.action === 'proxy' && l.proxyName
                                 ? `Proxy: ${l.proxyName}`
                                 : l.action.toUpperCase()
                             }
@@ -348,6 +350,7 @@ export function ConnectionsPage({
                             <span className="chiptext">
                               {l.action.toUpperCase()}
                               {l.proxyName ? ` → ${l.proxyName}` : ''}
+                              {l.error ? ` · ${t.connections.failed}` : ''}
                             </span>
                           </span>
                         </td>

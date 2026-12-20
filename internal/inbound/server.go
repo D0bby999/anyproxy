@@ -325,7 +325,7 @@ func (s *Server) handleSOCKS5(client net.Conn, reader *bufio.Reader) {
 
 	if dialErr != nil {
 		_, _ = client.Write([]byte{0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
-		s.recordLog(proc, destHost, destPort, string(decision.Action), proxyName, decision.RuleID)
+		s.recordLogError(proc, destHost, destPort, string(decision.Action), proxyName, decision.RuleID, dialErr)
 		return
 	}
 	defer upstream.Close()
@@ -406,7 +406,7 @@ func (s *Server) handleHTTP(client net.Conn, reader *bufio.Reader) {
 
 		if dialErr != nil {
 			_, _ = client.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\nFailed to connect to upstream\r\n"))
-			s.recordLog(proc, destHost, destPort, string(decision.Action), proxyName, decision.RuleID)
+			s.recordLogError(proc, destHost, destPort, string(decision.Action), proxyName, decision.RuleID, dialErr)
 			return
 		}
 		defer upstream.Close()
@@ -462,7 +462,7 @@ func (s *Server) handleHTTP(client net.Conn, reader *bufio.Reader) {
 	}
 	if dialErr != nil {
 		_, _ = client.Write([]byte("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\nFailed to connect to upstream\r\n"))
-		s.recordLog(proc, destHost, destPort, string(decision.Action), proxyName, decision.RuleID)
+		s.recordLogError(proc, destHost, destPort, string(decision.Action), proxyName, decision.RuleID, dialErr)
 		return
 	}
 	defer upstream.Close()
@@ -881,10 +881,22 @@ func (s *Server) relayTraffic(client, upstream net.Conn, proc ProcessInfo, destH
 }
 
 func (s *Server) recordLog(proc ProcessInfo, destHost string, destPort uint16, action, proxyName, ruleID string) {
-	s.recordLogProto(proc, destHost, destPort, "TCP", action, proxyName, ruleID)
+	s.recordLogProtoErr(proc, destHost, destPort, "TCP", action, proxyName, ruleID, "")
+}
+
+func (s *Server) recordLogError(proc ProcessInfo, destHost string, destPort uint16, action, proxyName, ruleID string, err error) {
+	errMsg := "connection failed"
+	if err != nil {
+		errMsg = err.Error()
+	}
+	s.recordLogProtoErr(proc, destHost, destPort, "TCP", action, proxyName, ruleID, errMsg)
 }
 
 func (s *Server) recordLogProto(proc ProcessInfo, destHost string, destPort uint16, proto, action, proxyName, ruleID string) {
+	s.recordLogProtoErr(proc, destHost, destPort, proto, action, proxyName, ruleID, "")
+}
+
+func (s *Server) recordLogProtoErr(proc ProcessInfo, destHost string, destPort uint16, proto, action, proxyName, ruleID, errMsg string) {
 	if s.logs == nil {
 		return
 	}
@@ -906,6 +918,7 @@ func (s *Server) recordLogProto(proc ProcessInfo, destHost string, destPort uint
 		Action:      strings.ToUpper(action),
 		ProxyName:   proxyLabel,
 		RuleID:      ruleID,
+		Error:       errMsg,
 	})
 }
 

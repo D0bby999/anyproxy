@@ -24,5 +24,6 @@ export function normalizeConnectionLog(raw: any): ConnectionLogEntry {
     resolvedDomain: raw.resolvedDomain ?? raw.host ?? '',
     action: (raw.action ?? 'direct').toLowerCase(),
     ruleName: raw.ruleName ?? raw.ruleId ?? '',
+    error: raw.error ?? '',
   }
 }

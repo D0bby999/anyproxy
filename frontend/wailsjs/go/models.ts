@@ -4,12 +4,12 @@ export namespace driver {
 	    state: string;
 	    enabled: boolean;
 	    backend: string;
-	    extensionInstalled: boolean;
-	    dnsProxyActive?: boolean;
-	    profileApplyPending?: boolean;
 	    storeLicense?: string;
 	    trialEndsAt?: number;
 	    storeId?: string;
+	    extensionInstalled: boolean;
+	    dnsProxyActive?: boolean;
+	    profileApplyPending?: boolean;
 	    activeProxies: number;
 	    activeRules: number;
 	    activeFlows: number;
@@ -24,12 +24,12 @@ export namespace driver {
 	        this.state = source["state"];
 	        this.enabled = source["enabled"];
 	        this.backend = source["backend"];
-	        this.extensionInstalled = source["extensionInstalled"];
-	        this.dnsProxyActive = source["dnsProxyActive"];
-	        this.profileApplyPending = source["profileApplyPending"];
 	        this.storeLicense = source["storeLicense"];
 	        this.trialEndsAt = source["trialEndsAt"];
 	        this.storeId = source["storeId"];
+	        this.extensionInstalled = source["extensionInstalled"];
+	        this.dnsProxyActive = source["dnsProxyActive"];
+	        this.profileApplyPending = source["profileApplyPending"];
 	        this.activeProxies = source["activeProxies"];
 	        this.activeRules = source["activeRules"];
 	        this.activeFlows = source["activeFlows"];
@@ -71,6 +71,7 @@ export namespace flows {
 	    action: string;
 	    proxyName: string;
 	    ruleId: string;
+	    error?: string;
 	    count: number;
 	
 	    static createFrom(source: any = {}) {
@@ -90,6 +91,7 @@ export namespace flows {
 	        this.action = source["action"];
 	        this.proxyName = source["proxyName"];
 	        this.ruleId = source["ruleId"];
+	        this.error = source["error"];
 	        this.count = source["count"];
 	    }
 	}
@@ -380,11 +382,11 @@ export namespace service {
 	    name: string;
 	    status: string;
 	    detail: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new LeakCheckItem(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -401,11 +403,11 @@ export namespace service {
 	    proxyType?: string;
 	    checkedAt: string;
 	    items: LeakCheckItem[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new LeakReport(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.overall = source["overall"];
@@ -416,7 +418,7 @@ export namespace service {
 	        this.checkedAt = source["checkedAt"];
 	        this.items = this.convertValues(source["items"], LeakCheckItem);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -459,11 +461,11 @@ export namespace service {
 	    latencyMs?: number;
 	    error?: string;
 	    checkedAt?: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ProxyHealthStatus(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.proxyId = source["proxyId"];
@@ -489,11 +491,11 @@ export namespace service {
 	    viaDefault: boolean;
 	    failClosed: boolean;
 	    reason: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new RuleSimulationResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.matched = source["matched"];

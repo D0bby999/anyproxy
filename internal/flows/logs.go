@@ -32,6 +32,7 @@ type ConnectionLogEntry struct {
 	Action      string `json:"action"`
 	ProxyName   string `json:"proxyName"`
 	RuleID      string `json:"ruleId"`
+	Error       string `json:"error,omitempty"`
 	Count       int    `json:"count"`
 }
 
@@ -115,6 +116,9 @@ func (m *LogManager) RecordConnectionAt(entry ConnectionLogEntry, now time.Time)
 	}
 	dedupKey := strings.ToLower(entry.ProcessName) + "|" + destKey + "|" +
 		strconv.Itoa(int(entry.Port)) + "|" + entry.Protocol + "|" + strings.ToUpper(entry.Action)
+	if entry.Error != "" {
+		dedupKey += "|err"
+	}
 
 	ts := now.UTC().Format("15:04:05.000")
 	if entry.Timestamp == "" {

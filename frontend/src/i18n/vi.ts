@@ -273,6 +273,7 @@ export const vi: Translations = {
     emptyHistory: 'Chưa có lịch sử kết nối',
     emptyHistoryText: 'Các kết nối được ghi lại sẽ hiển thị tại đây.',
     sentTitle: 'Đã gửi', receivedTitle: 'Đã nhận', defaultRule: 'Mặc định',
+    failed: 'Lỗi',
     routeAppProxy: 'Qua Proxy',
     directApp: 'Đi thẳng',
     blockApp: 'Chặn App',

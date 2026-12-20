@@ -2,6 +2,17 @@
 
 [AnyProxy trên App Store Connect](https://appstoreconnect.apple.com/apps/6848738766) · Cassau, LLC · macOS 11+ · Apple Silicon và Intel. Bản `mas` bán theo hình thức **mua ứng dụng một lần**, không phải đăng ký hoặc mua trong ứng dụng. Không có dùng thử 7 ngày trên Mac.
 
+## Trạng thái hiện tại (20/12/2026)
+
+- **App Review:** Đã gửi xét duyệt phiên bản `1.1.1` (build `2`), trạng thái **Waiting for Review**, chế độ **Manually release this version**. Giá $9.99, mở **173 thị trường** (đã loại Pháp và Trung Quốc đại lục), Age Rating **4+**, App Privacy **Data Not Collected** (`https://anytools.world/en/privacy`, đã Publish), 3 ảnh Retina 2560x1600, EU DSA **Active** (27 nước EU).
+- **Đang chờ (Chặn mở bán thu tiền):**
+  1. **Apple Tax Support (Form W-8BEN):** Đã gửi ticket ngày 20/12/2026 (Vendor ID `95105683`, Team `25C8SNXS6Q`, phản hồi về `chaunguyen19041998@gmail.com`) yêu cầu mở Form **W-8BEN** cho Cassau, LLC (foreign-owned single-member disregarded LLC, chủ sở hữu cư trú tại Việt Nam). Không nộp Form W-9.
+  2. **Bank Account & Paid Apps Agreement:** Đã ký đồng ý Paid Apps Agreement (trạng thái `Pending User Info`). Cần hoàn tất thêm tài khoản ngân hàng (nếu chưa lưu xong) và hoàn tất W-8BEN để chuyển sang **Active**.
+  3. **Kết quả App Review:** Thường trong vòng 48 giờ. Sau khi cả App Review **Ready for Distribution** và Paid Apps Agreement **Active**, vào App Store Connect bấm **Release This Version** để mở bán.
+  4. **Build 3 (tùy chọn cho bản cập nhật sau):** Đã sửa lỗi log kết nối thất bại trong working tree (chưa commit / chưa đóng gói build `3` vì shell bị chặn quyền đọc `~/Downloads/*.provisionprofile`).
+  5. **Trang Privacy Policy (`https://anytools.world/en/privacy`):** Nên bổ sung 1 đoạn ngắn nhắc rõ AnyProxy (xử lý cục bộ, không thu thập dữ liệu).
+  6. **Microsoft Store (`9P8QBHLHMTHW`):** Vẫn ở `Submission 1: In draft` (`Not submitted`), cần test gói `.msixupload` thật trên Windows và hoàn tất Payout/Tax trên Partner Center.
+
 ## Mốc bàn giao 1.1.1 (2)
 
 - [TestFlight → macOS](https://appstoreconnect.apple.com/apps/6848738766/testflight/macos): build `2` đã xử lý xong, nhóm `Cassau Internal` báo **Ready to Test**. Nhóm nhận build thủ công. Chưa mời tester, chưa gửi App Review, chưa mở bán.

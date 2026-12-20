@@ -281,6 +281,7 @@ export const en = {
     sentTitle: 'Sent',
     receivedTitle: 'Received',
     defaultRule: 'Default',
+    failed: 'Failed',
     routeAppProxy: 'Proxy App',
     directApp: 'Direct App',
     blockApp: 'Block App',

@@ -681,7 +681,8 @@ func TestInboundDeadProxyFailsClosedWithoutDirectFallback(t *testing.T) {
 	_, _ = fmt.Sscanf(deadPortStr, "%d", &deadPort)
 	_ = deadLn.Close()
 
-	srv := NewServer(Config{ListenAddr: "127.0.0.1:0"})
+	logs := flows.NewLogManager()
+	srv := NewServer(Config{ListenAddr: "127.0.0.1:0", Logs: logs})
 	srv.SyncProfile(
 		[]pbprofile.ProxyConfig{{ID: "dead", Name: "Dead SOCKS5", Type: pbprofile.ProxySOCKS5, Host: deadHost, Port: deadPort}},
 		[]pbprofile.ProxyRule{{
@@ -767,6 +768,18 @@ func TestInboundDeadProxyFailsClosedWithoutDirectFallback(t *testing.T) {
 	}
 	if hits := directUDPHits.Load(); hits != 0 {
 		t.Fatalf("dead proxy leaked %d direct UDP datagram(s)", hits)
+	}
+	var tcpErrLogs int
+	for _, entry := range logs.ConnectionLogs(20) {
+		if entry.Protocol == "TCP" {
+			if entry.Error == "" {
+				t.Fatalf("expected non-empty Error for failed TCP dial log, got %+v", entry)
+			}
+			tcpErrLogs++
+		}
+	}
+	if tcpErrLogs == 0 {
+		t.Fatalf("expected failed TCP dial log entries, got %+v", logs.ConnectionLogs(20))
 	}
 }
 
